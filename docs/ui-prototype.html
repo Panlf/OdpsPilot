@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="sky">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OdpsPilot · 界面原型 v2</title>
+<style>
+:root{
+  --font:"Segoe UI","Microsoft YaHei",-apple-system,sans-serif;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+  --r:9px;--rs:6px;--t:.18s ease;
+}
+[data-theme="dark"]{
+  --app:#0b0e14;--side:#0f131b;--panel:#141924;--elev:#1a2030;--hover:#1e2637;
+  --border:#252d3d;--border2:#323d52;--text:#e4e9f2;--dim:#9aa5ba;--faint:#65708a;
+  --accent:#4d8dff;--accent-bg:rgba(77,141,255,.13);--ok:#3ecf8e;--warn:#f5b544;--bad:#f2696b;
+  --purple:#b18cff;--cyan:#4dd0e1;--shadow:0 10px 30px rgba(0,0,0,.38);
+  --kw:#c792ea;--str:#c3e88d;--num:#f78c6c;--fn:#82aaff;--cm:#546377;
+}
+[data-theme="light"]{
+  --app:#f4f6fa;--side:#e9edf4;--panel:#fff;--elev:#f7f9fc;--hover:#eef2f8;
+  --border:#dce2ec;--border2:#c4cede;--text:#1d2533;--dim:#5c6a80;--faint:#93a0b5;
+  --accent:#2b6fe0;--accent-bg:rgba(43,111,224,.10);--ok:#16885c;--warn:#b7791f;--bad:#d33d42;
+  --purple:#8250df;--cyan:#138495;--shadow:0 8px 24px rgba(30,50,90,.12);
+  --kw:#8250df;--str:#2e7d32;--num:#c05621;--fn:#1b6ac9;--cm:#9aa5ba;
+}
+[data-theme="matcha"]{
+  --app:#f4f7f2;--side:#eaf0e4;--panel:#fbfdf9;--elev:#f0f5ec;--hover:#e5eee0;
+  --border:#d8e3d0;--border2:#b8cdae;--text:#2f3d2a;--dim:#63745b;--faint:#95a68c;
+  --accent:#6a9e5c;--accent-bg:rgba(106,158,92,.13);--ok:#5b9c5a;--warn:#c99a3c;--bad:#d46a6a;
+  --purple:#8b7ab8;--cyan:#5a9aa5;--shadow:0 8px 24px rgba(70,100,60,.12);
+  --kw:#7a5ea8;--str:#4e7c42;--num:#b56b3c;--fn:#3f7fa8;--cm:#a0ab96;
+}
+[data-theme="sky"]{
+  --app:#f2f7fc;--side:#e5eff8;--panel:#fff;--elev:#f4f9fd;--hover:#e8f2fb;
+  --border:#d5e5f2;--border2:#b5d0e8;--text:#25384a;--dim:#5c7691;--faint:#93aabd;
+  --accent:#4a90d9;--accent-bg:rgba(74,144,217,.12);--ok:#4aa784;--warn:#d0a04a;--bad:#d96b6b;
+  --purple:#8a7ec0;--cyan:#3fa8bd;--shadow:0 8px 24px rgba(40,90,140,.12);
+  --kw:#7a5ea8;--str:#3f8a5a;--num:#c06a3a;--fn:#2c78bd;--cm:#9aabc0;
+}
+[data-theme="sakura"]{
+  --app:#fcf5f7;--side:#f7e9ee;--panel:#fffafc;--elev:#fdf1f4;--hover:#fbe9ef;
+  --border:#eed9e1;--border2:#e0bccb;--text:#453039;--dim:#816673;--faint:#b399a5;
+  --accent:#d07a9c;--accent-bg:rgba(208,122,156,.12);--ok:#5aa583;--warn:#c99a4a;--bad:#d46576;
+  --purple:#9a79b8;--cyan:#68a7b5;--shadow:0 8px 24px rgba(150,90,110,.12);
+  --kw:#8b5ea8;--str:#4e8a68;--num:#c07840;--fn:#4a86a8;--cm:#b199a5;
+}
+[data-theme="taro"]{
+  --app:#f6f4fb;--side:#ece8f6;--panel:#fdfcff;--elev:#f2eef9;--hover:#eae4f5;
+  --border:#ded6ec;--border2:#c4b6dc;--text:#352f45;--dim:#6b6180;--faint:#a096b5;
+  --accent:#8c72c4;--accent-bg:rgba(140,114,196,.12);--ok:#5ba383;--warn:#c99a4a;--bad:#d0727c;
+  --purple:#8c72c4;--cyan:#5f9fb0;--shadow:0 8px 24px rgba(100,80,150,.12);
+  --kw:#8250a8;--str:#4a8a68;--num:#b56b4c;--fn:#4a78b8;--cm:#a096b5;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--app);color:var(--text);font-size:13px;height:100vh;overflow:hidden;transition:background var(--t),color var(--t)}
+button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer;border:none;background:none}
+input,select{font-family:inherit;font-size:inherit;color:inherit}
+svg{display:block}
+.icon{width:16px;height:16px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+
+.titlebar{height:36px;background:var(--side);border-bottom:1px solid var(--border);display:flex;align-items:center;padding-left:14px;user-select:none}
+.titlebar .dot{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--accent),var(--purple));display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:10px;margin-right:9px}
+.titlebar .name{font-weight:600;letter-spacing:.3px;font-size:12.5px}
+.titlebar .sub{color:var(--faint);font-size:11px;margin-left:10px;padding-left:10px;border-left:1px solid var(--border)}
+.winbtns{margin-left:auto;height:100%;display:flex;align-items:center}
+.winbtns span{width:44px;height:100%;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:11px}
+.winbtns span:hover{background:var(--hover);color:var(--text)}
+.winbtns .close:hover{background:#c42b1c;color:#fff}
+
+.shell{display:flex;height:calc(100vh - 36px)}
+.sidebar{width:214px;flex:none;background:var(--side);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:12px 10px 10px;overflow-y:auto}
+.side-label{font-size:10px;letter-spacing:1.4px;color:var(--faint);text-transform:uppercase;padding:0 10px;margin:6px 0 6px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:11px;padding:8px 11px;border-radius:var(--rs);color:var(--dim);transition:var(--t);position:relative;text-align:left;width:100%}
+.nav-item:hover{background:var(--hover);color:var(--text)}
+.nav-item.on{background:var(--accent-bg);color:var(--accent);font-weight:600}
+.nav-item.on::before{content:"";position:absolute;left:-10px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+.nav-item .badge{margin-left:auto;background:var(--elev);color:var(--faint);font-size:10px;padding:1px 6px;border-radius:8px}
+.nav-item.on .badge{background:var(--accent);color:#fff}
+.nav-item .badge.hot{background:var(--warn);color:#fff}
+.side-bottom{margin-top:auto;border-top:1px solid var(--border);padding-top:10px}
+.conn-mini{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border:1px solid var(--border);border-radius:var(--rs);font-size:11.5px}
+.conn-mini .led{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.conn-mini .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+.conn-mini .txt b{color:var(--text);font-weight:600}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:50px;flex:none;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--app)}
+.crumb{font-size:12px;color:var(--faint)}
+.crumb b{color:var(--text);font-weight:600}
+.topbar .spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:var(--rs);border:1px solid var(--border);background:var(--panel);color:var(--dim);transition:var(--t);white-space:nowrap}
+.btn:hover{border-color:var(--border2);color:var(--text);background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.primary:disabled{opacity:.5;cursor:not-allowed}
+.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.sm{padding:4px 9px;font-size:11.5px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger:hover{color:var(--bad);border-color:var(--bad)}
+.select{appearance:none;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239aa5ba' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;border:1px solid var(--border);border-radius:var(--rs);padding:6px 28px 6px 10px;min-width:150px;outline:none}
+.select:focus{border-color:var(--accent)}
+.kbd{font-family:var(--mono);font-size:10px;background:var(--elev);border:1px solid var(--border);border-radius:3px;padding:1px 5px;color:var(--faint)}
+/* 数据仓选择器 */
+.conn-wrap{position:relative}
+.conn-btn{display:flex;align-items:center;gap:8px;padding:4px 11px 4px 5px;border-radius:20px;border:1px solid var(--border);background:var(--panel);transition:var(--t);min-width:0}
+.conn-btn:hover{border-color:var(--accent);background:var(--hover)}
+.conn-btn .ic{width:23px;height:23px;border-radius:50%;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}
+.conn-btn .ic svg{width:13px;height:13px}
+.conn-btn .meta{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25;min-width:0}
+.conn-btn .meta b{font-size:11.5px;font-weight:600;max-width:98px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conn-btn .meta small{font-size:9.5px;color:var(--faint)}
+.conn-btn .chev{color:var(--faint);margin-left:2px;transition:transform var(--t)}
+.conn-btn.open .chev{transform:rotate(180deg)}
+.conn-menu{position:absolute;top:calc(100% + 8px);right:0;width:252px;background:var(--panel);border:1px solid var(--border2);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:none;z-index:60;animation:pop .16s ease}
+.conn-menu.open{display:block}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.conn-menu .lbl{font-size:10px;color:var(--faint);letter-spacing:1px;padding:6px 10px 5px;text-transform:uppercase}
+.conn-opt{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:8px;text-align:left;transition:var(--t)}
+.conn-opt:hover{background:var(--hover)}
+.conn-opt.on{background:var(--accent-bg)}
+.conn-opt .led{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.conn-opt .led.live{background:var(--ok);box-shadow:0 0 7px var(--ok)}
+.conn-opt .info{flex:1;min-width:0}
+.conn-opt .info b{display:block;font-size:12px;font-weight:600}
+.conn-opt .info small{display:block;font-size:10px;color:var(--faint);margin-top:2px;font-family:var(--mono)}
+.conn-opt .ck{color:var(--accent);font-size:12px}
+.theme-wrap{position:relative}
+.theme-menu{position:absolute;top:calc(100% + 6px);right:0;width:186px;background:var(--panel);border:1px solid var(--border2);border-radius:var(--r);box-shadow:var(--shadow);padding:6px;display:none;z-index:50}
+.theme-menu.open{display:block}
+.theme-menu .lbl{font-size:10px;color:var(--faint);letter-spacing:1px;padding:6px 9px 5px;text-transform:uppercase}
+.theme-opt{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:var(--rs);width:100%;text-align:left;transition:var(--t);font-size:12px;color:var(--dim)}
+.theme-opt:hover{background:var(--hover);color:var(--text)}
+.theme-opt.on{background:var(--accent-bg);color:var(--accent);font-weight:600}
+.theme-opt .sw{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.12);flex:none}
+.theme-opt .ck{margin-left:auto;font-size:11px}
+
+.view{flex:1;min-height:0;display:none;overflow:auto;padding:16px}
+.view.on{display:flex;flex-direction:column}
+.view-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.view-head h1{font-size:16px;font-weight:650;letter-spacing:.2px}
+.view-head p{color:var(--faint);font-size:11.5px;margin-top:3px}
+
+/* SQL 查询 */
+.query-page{gap:10px;overflow:hidden}
+.editor-card,.result-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.editor-card{flex:0 0 41%}
+.result-card{flex:1}
+.card-bar{height:38px;flex:none;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 10px;gap:6px;background:var(--elev)}
+.tab{height:100%;display:flex;align-items:center;gap:7px;padding:0 13px;color:var(--dim);border-bottom:2px solid transparent;font-size:12px;transition:var(--t)}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.tab .x{color:var(--faint);font-size:14px;line-height:1}
+.tab .x:hover{color:var(--bad)}
+.card-bar .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.editor{display:flex;flex:1;min-height:0;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.75;padding:12px 0}
+.ln{width:42px;text-align:right;padding-right:14px;color:var(--faint);user-select:none;flex:none}
+.code{flex:1;white-space:pre;color:var(--text);tab-size:2}
+.kw{color:var(--kw)}.str{color:var(--str)}.num{color:var(--num)}.fn{color:var(--fn)}.cm{color:var(--cm);font-style:italic}
+.caret{display:inline-block;width:7px;height:15px;background:var(--accent);vertical-align:-3px;animation:blink 1.1s step-end infinite}
+@keyframes blink{50%{opacity:0}}
+.res-tabs{height:36px;flex:none;border-bottom:1px solid var(--border);display:flex;align-items:stretch;padding:0 8px;gap:2px}
+.res-tabs .tab{font-size:11.5px;padding:0 11px}
+.res-tools{display:flex;align-items:center;gap:6px;margin-left:auto;padding-right:2px}
+.res-tools .input{width:150px;padding:4px 9px;font-size:11px;background:var(--panel)}
+.table-wrap{flex:1;overflow:auto;min-height:0}
+table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
+thead th{position:sticky;top:0;background:var(--elev);color:var(--dim);font-weight:600;text-align:left;padding:8px 14px;border-bottom:1px solid var(--border);z-index:1;cursor:pointer;user-select:none}
+thead th:hover{color:var(--accent)}
+thead th .ty{font-family:var(--mono);font-size:9.5px;color:var(--faint);margin-left:6px}
+thead th .sort{font-size:9px;color:var(--accent);margin-left:3px}
+tbody td{padding:7px 14px;border-bottom:1px solid var(--border);color:var(--text)}
+tbody tr:hover td{background:var(--hover)}
+tbody td.num{font-family:var(--mono);color:var(--cyan);text-align:right}
+.res-foot{height:34px;flex:none;border-top:1px solid var(--border);display:flex;align-items:center;gap:14px;padding:0 12px;color:var(--faint);font-size:11px;background:var(--elev)}
+.res-foot .ok{color:var(--ok)}
+.res-foot a{color:var(--accent);text-decoration:none;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.res-foot a:hover{text-decoration:underline}
+.res-foot .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:10px;color:var(--dim);font-size:12px}
+.spin{width:15px;height:15px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.prog{width:220px;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .3s}
+.dropdown{position:relative}
+.menu{position:absolute;top:calc(100% + 6px);right:0;min-width:172px;background:var(--panel);border:1px solid var(--border2);border-radius:10px;box-shadow:var(--shadow);padding:5px;display:none;z-index:40;animation:pop .16s ease}
+.menu.open{display:block}
+.menu button{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;border-radius:7px;text-align:left;font-size:11.5px;color:var(--dim)}
+.menu button:hover{background:var(--hover);color:var(--text)}
+.menu button .mi{width:22px;height:20px;border-radius:5px;background:var(--elev);color:var(--dim);display:flex;align-items:center;justify-content:center;flex:none;font-family:var(--mono);font-size:9px;font-weight:700}
+.menu button .mi.xls{background:rgba(62,207,142,.14);color:var(--ok)}
+.menu button .mi.json{background:rgba(177,140,255,.15);color:var(--purple)}
+.menu button .mi.csv{background:rgba(74,144,217,.15);color:var(--accent)}
+.menu button .mi.txt{background:rgba(154,165,186,.18);color:var(--dim)}
+.menu button small{margin-left:auto;color:var(--faint);font-size:10px;font-family:var(--mono)}
+
+/* 卡片 / 表格通用 */
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(288px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:15px;transition:var(--t)}
+.card:hover{border-color:var(--border2);box-shadow:var(--shadow)}
+.card-top{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.card-top .ic{width:32px;height:32px;border-radius:8px;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center}
+.card-top b{font-size:13px}
+.card-top .tag{margin-left:auto;font-size:10px;padding:2px 7px;border-radius:9px;border:1px solid var(--border);color:var(--dim)}
+.card-top .tag.live{color:var(--ok);border-color:rgba(62,207,142,.35);background:rgba(62,207,142,.08)}
+.kv{display:flex;justify-content:space-between;padding:5px 0;font-size:11.5px;border-bottom:1px dashed var(--border)}
+.kv span:first-child{color:var(--faint)}
+.kv span:last-child{font-family:var(--mono);color:var(--dim);max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-acts{display:flex;gap:6px;margin-top:13px;flex-wrap:wrap}
+.split{display:flex;gap:12px;flex:1;min-height:0}
+.list-pane{width:280px;flex:none;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);display:flex;flex-direction:column;overflow:hidden}
+.list-pane .head{padding:10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
+.input{background:var(--app);border:1px solid var(--border);border-radius:var(--rs);padding:7px 10px;outline:none;width:100%}
+.input:focus{border-color:var(--accent)}
+.list-scroll{overflow:auto;flex:1}
+.list-row{display:flex;align-items:center;gap:8px;padding:8px 11px;border-bottom:1px solid var(--border);cursor:pointer;transition:var(--t);font-size:12px}
+.list-row:hover{background:var(--hover)}
+.list-row.on{background:var(--accent-bg);color:var(--accent)}
+.list-row .t-ic{color:var(--purple)}
+.list-row small{margin-left:auto;color:var(--faint);font-size:10px}
+.star{color:var(--faint);font-size:14px;line-height:1}
+.star.on{color:var(--warn)}
+.star:hover{color:var(--warn)}
+.detail-pane{flex:1;min-width:0;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);display:flex;flex-direction:column;overflow:hidden}
+.detail-head{padding:14px 16px;border-bottom:1px solid var(--border)}
+.detail-head h2{font-size:15px;font-family:var(--mono);display:flex;align-items:center;gap:9px}
+.detail-head .meta{color:var(--faint);font-size:11px;margin-top:5px}
+.pill{display:inline-block;font-size:10px;padding:2px 7px;border-radius:9px;background:var(--elev);color:var(--dim);border:1px solid var(--border);font-family:var(--font)}
+.st{font-size:10px;padding:1px 6px;border-radius:8px}
+.st.ok{color:var(--ok);background:rgba(62,207,142,.12)}
+.st.run{color:var(--warn);background:rgba(245,181,68,.12)}
+.st.err{color:var(--bad);background:rgba(242,105,107,.12)}
+.lib{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.empty-hint{padding:10px 16px;color:var(--faint);font-size:11.5px;border-bottom:1px solid var(--border);background:var(--elev)}
+
+/* 日志页 */
+.log-page{gap:12px;overflow:hidden}
+.log-list{width:310px;flex:none;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);overflow:auto;display:flex;flex-direction:column}
+.log-item{padding:11px 13px;border-bottom:1px solid var(--border);cursor:pointer;transition:var(--t)}
+.log-item:hover{background:var(--hover)}
+.log-item.on{background:var(--accent-bg);border-left:2px solid var(--accent)}
+.log-item .l1{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim)}
+.log-item .l1 b{font-family:var(--mono);font-size:11px;color:var(--text)}
+.log-item .l2{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-detail{flex:1;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.log-detail .bar{height:38px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--elev)}
+.log-detail .bar b{font-family:var(--mono);font-size:11.5px}
+.log-body{flex:1;overflow:auto;padding:12px 16px;font-family:var(--mono);font-size:11.5px;line-height:1.85;color:var(--dim)}
+.log-body .ts{color:var(--faint)}
+.log-body .lv-info{color:var(--fn)}
+.log-body .lv-warn{color:var(--warn)}
+.log-body .lv-err{color:var(--bad)}
+.log-body .hl{color:var(--ok)}
+
+.statusbar{height:26px;flex:none;border-top:1px solid var(--border);background:var(--side);display:flex;align-items:center;gap:16px;padding:0 14px;color:var(--faint);font-size:10.5px}
+.statusbar .led{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}
+.statusbar .right{margin-left:auto;display:flex;gap:16px}
+.toast{position:fixed;bottom:44px;left:50%;transform:translateX(-50%) translateY(10px);background:var(--elev);border:1px solid var(--border2);box-shadow:var(--shadow);border-radius:var(--rs);padding:9px 16px;font-size:12px;opacity:0;pointer-events:none;transition:var(--t);z-index:99}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:5px;border:2px solid var(--panel)}
+::-webkit-scrollbar-thumb:hover{background:var(--faint)}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0">
+<symbol id="i-sql" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/><path d="m17 15 3 3-3 3"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h11M4 20h7"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 8 9 5 9-5v8l-9 5-9-5V8Z"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8V4Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 17v3h16v-3"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12m0 0 5-5m-5 5-5-5"/><path d="M4 17v3h16v-3"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+<symbol id="i-extern" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 20 4-1 11-11-3-3L5 16l-1 4Z"/><path d="m14 6 3 3"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v5h4M9 12h6M9 16h6"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+<symbol id="i-run" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-wand" viewBox="0 0 24 24"><path d="m4 20 12-12M14 4l2 2M18 8l2 2M17 3l1 1"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l2 2"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-5L4 8"/><path d="M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2"/><path d="M20 20v-4h-4"/></symbol>
+</svg>
+
+<div class="titlebar">
+  <div class="dot">O</div><div class="name">OdpsPilot</div><div class="sub">MaxCompute 查询与管理工作台</div>
+  <div class="winbtns"><span>—</span><span>□</span><span class="close">×</span></div>
+</div>
+
+<div class="shell">
+<aside class="sidebar">
+  <div class="side-label">工作区</div>
+  <nav class="nav" id="nav">
+    <button class="nav-item on" data-page="query"><svg class="icon"><use href="#i-sql"/></svg>SQL 查询</button>
+    <button class="nav-item" data-page="sqllib"><svg class="icon"><use href="#i-folder"/></svg>SQL 库<span class="badge">12</span></button>
+    <button class="nav-item" data-page="history"><svg class="icon"><use href="#i-history"/></svg>执行历史</button>
+    <button class="nav-item" data-page="running"><svg class="icon"><use href="#i-run"/></svg>运行中作业<span class="badge hot">3</span></button>
+  </nav>
+  <div class="side-label" style="margin-top:12px">数据与运维</div>
+  <nav class="nav" id="nav2">
+    <button class="nav-item" data-page="conn"><svg class="icon"><use href="#i-link"/></svg>连接管理<span class="badge">3</span></button>
+    <button class="nav-item" data-page="tables"><svg class="icon"><use href="#i-table"/></svg>表浏览</button>
+    <button class="nav-item" data-page="logs"><svg class="icon"><use href="#i-log"/></svg>作业日志</button>
+    <button class="nav-item" data-page="res"><svg class="icon"><use href="#i-box"/></svg>资源 / UDF</button>
+  </nav>
+  <div class="side-bottom">
+    <div class="side-label">当前连接</div>
+    <div class="conn-mini"><span class="led"></span><span class="txt"><b>prod-dw</b> · 生产数仓</span></div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <span class="crumb" id="crumb">工作区 / <b>SQL 查询</b></span>
+    <span class="spacer"></span>
+    <div class="conn-wrap">
+      <button class="conn-btn" id="connBtn"><span class="ic"><svg class="icon"><use href="#i-link"/></svg></span><span class="meta"><b>prod-dw</b><small>生产数仓</small></span><svg class="icon chev" style="width:13px;height:13px"><use href="#i-down"/></svg></button>
+      <div class="conn-menu" id="connMenu">
+        <div class="lbl">切换数据仓</div>
+        <button class="conn-opt on" data-short="prod-dw" data-proj="prod_dw" data-desc="生产数仓"><span class="led live"></span><span class="info"><b>prod-dw · 生产数仓</b><small>prod_dw · odps.api.aliyun.com</small></span><span class="ck">✓</span></button>
+        <button class="conn-opt" data-short="test-dw" data-proj="test_dw" data-desc="测试环境"><span class="led"></span><span class="info"><b>test-dw · 测试环境</b><small>test_dw · odps.test.aliyun.com</small></span><span class="ck"></span></button>
+        <button class="conn-opt" data-short="local-mock" data-proj="mock" data-desc="本地模拟"><span class="led"></span><span class="info"><b>local-mock · 本地模拟</b><small>mock · 127.0.0.1:8080</small></span><span class="ck"></span></button>
+      </div>
+    </div>
+    <div class="theme-wrap">
+      <button class="btn sm" id="themeBtn"><svg class="icon"><use href="#i-sun"/></svg><span>主题</span></button>
+      <div class="theme-menu" id="themeMenu">
+        <div class="lbl">选择主题</div>
+        <button class="theme-opt" data-theme="matcha"><span class="sw" style="background:#eaf0e4;border-color:#b8cdae"></span>抹茶绿<span class="ck"></span></button>
+        <button class="theme-opt on" data-theme="sky"><span class="sw" style="background:#e5eff8;border-color:#b5d0e8"></span>天空蓝<span class="ck">✓</span></button>
+        <button class="theme-opt" data-theme="sakura"><span class="sw" style="background:#f7e9ee;border-color:#e0bccb"></span>浅樱粉<span class="ck"></span></button>
+        <button class="theme-opt" data-theme="taro"><span class="sw" style="background:#ece8f6;border-color:#c4b6dc"></span>香芋紫<span class="ck"></span></button>
+        <button class="theme-opt" data-theme="light"><span class="sw" style="background:#e9edf4;border-color:#c4cede"></span>经典浅色<span class="ck"></span></button>
+        <button class="theme-opt" data-theme="dark"><span class="sw" style="background:#0f131b;border-color:#323d52"></span>经典深色<span class="ck"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SQL 查询 -->
+  <section class="view on query-page" id="v-query">
+    <div class="editor-card">
+      <div class="card-bar">
+        <div class="tab on" id="sqlTab">未命名查询 <span class="x">×</span></div>
+        <button class="btn ghost sm" onclick="toast('原型：新建 SQL 标签页')"><svg class="icon"><use href="#i-plus"/></svg></button>
+        <div class="right">
+          <button class="btn sm" id="fmtBtn" onclick="formatSql()"><svg class="icon"><use href="#i-wand"/></svg>格式化</button>
+          <button class="btn sm" onclick="precheck()"><svg class="icon"><use href="#i-shield"/></svg>预检</button>
+          <button class="btn sm" onclick="go('sqllib')"><svg class="icon"><use href="#i-folder"/></svg>SQL 库</button>
+          <button class="btn sm" onclick="toast('原型：保存当前 SQL 到文件')"><svg class="icon"><use href="#i-down"/></svg>保存</button>
+          <span class="kbd">F5</span>
+          <button class="btn primary sm" id="runBtn" onclick="runSql()"><svg class="icon"><use href="#i-play"/></svg>运行</button>
+        </div>
+      </div>
+      <div class="editor">
+        <div class="ln" id="sqlLines">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10</div>
+        <div class="code" id="sqlCode"><span class="cm">-- 订单日报：20261129 各渠道成交汇总</span>
+<span class="kw">SELECT</span> ds, channel,
+       <span class="fn">COUNT</span>(DISTINCT order_id) <span class="kw">AS</span> order_cnt,
+       <span class="fn">SUM</span>(pay_amount) <span class="kw">AS</span> gmv
+<span class="kw">FROM</span> dwd_order_detail_di
+<span class="kw">WHERE</span> ds = <span class="str">'20261129'</span>
+  <span class="kw">AND</span> pay_status = <span class="str">'SUCCESS'</span>
+<span class="kw">GROUP BY</span> ds, channel
+<span class="kw">ORDER BY</span> gmv <span class="kw">DESC</span>;
+<span class="cm">-- 第二条：渠道总数</span>
+<span class="kw">SELECT</span> <span class="fn">COUNT</span>(DISTINCT channel) <span class="kw">AS</span> channel_cnt <span class="kw">FROM</span> dwd_order_detail_di <span class="kw">WHERE</span> ds = <span class="str">'20261129'</span><span class="caret"></span></div>
+      </div>
+    </div>
+    <div class="result-card">
+      <div class="res-tabs">
+        <div class="tab on">结果集 1 <span class="pill" style="margin-left:3px">8 行</span></div>
+        <div class="tab">结果集 2 <span class="pill" style="margin-left:3px">1 行</span></div>
+        <div class="tab">消息 <span class="pill" style="margin-left:3px">2</span></div>
+        <div class="res-tools">
+          <input class="input" id="resFilter" placeholder="筛选结果…" oninput="filterResult()">
+          <span class="kbd" style="font-size:9px">点列头排序</span>
+        </div>
+      </div>
+      <div class="table-wrap" id="resultBody">
+        <table id="resTable">
+          <thead><tr>
+            <th onclick="sortCol(0)">ds <span class="ty">STRING</span><span class="sort"></span></th>
+            <th onclick="sortCol(1)">channel <span class="ty">STRING</span><span class="sort"></span></th>
+            <th onclick="sortCol(2)">order_cnt <span class="ty">BIGINT</span><span class="sort"></span></th>
+            <th onclick="sortCol(3)">gmv <span class="ty">DECIMAL</span><span class="sort"></span></th>
+          </tr></thead>
+          <tbody id="resRows">
+            <tr><td>20261129</td><td>APP</td><td class="num">48201</td><td class="num">3928450.00</td></tr>
+            <tr><td>20261129</td><td>WECHAT</td><td class="num">31760</td><td class="num">2614902.50</td></tr>
+            <tr><td>20261129</td><td>H5</td><td class="num">12408</td><td class="num">905331.00</td></tr>
+            <tr><td>20261128</td><td>APP</td><td class="num">46933</td><td class="num">3811207.00</td></tr>
+            <tr><td>20261128</td><td>WECHAT</td><td class="num">30142</td><td class="num">2498770.80</td></tr>
+            <tr><td>20261128</td><td>H5</td><td class="num">11995</td><td class="num">872114.20</td></tr>
+            <tr><td>20261127</td><td>APP</td><td class="num">45610</td><td class="num">3690118.00</td></tr>
+            <tr><td>20261127</td><td>WECHAT</td><td class="num">29884</td><td class="num">2401665.00</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="res-foot">
+        <span class="ok">● 执行成功</span><span>2 个结果集 · 共 9 行 · 1.42s</span>
+        <a onclick="go('logs')"><svg class="icon" style="width:12px;height:12px"><use href="#i-extern"/></svg>Logview</a>
+        <div class="right">
+          <button class="btn ghost sm" onclick="toast('原型：复制为 CSV')"><svg class="icon"><use href="#i-copy"/></svg>复制</button>
+          <div class="dropdown">
+            <button class="btn sm" onclick="toggleMenu('exportMenu')"><svg class="icon"><use href="#i-down"/></svg>导出 ▾</button>
+            <div class="menu" id="exportMenu">
+              <button onclick="exportAs('excel')"><span class="mi xls">X</span>Excel 工作簿<small>.xlsx</small></button>
+              <button onclick="exportAs('json')"><span class="mi json">{ }</span>JSON 数据<small>.json</small></button>
+              <button onclick="exportAs('csv')"><span class="mi csv">C</span>CSV 表格<small>.csv</small></button>
+              <button onclick="exportAs('txt')"><span class="mi txt">T</span>纯文本<small>.txt</small></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SQL 库 -->
+  <section class="view" id="v-sqllib">
+    <div class="view-head"><div><h1>SQL 库</h1><p>本地文件夹管理 SQL 脚本，在查询页一键载入</p></div><span style="flex:1"></span>
+      <button class="btn sm" onclick="toast('原型：新建文件夹')"><svg class="icon"><use href="#i-folder"/></svg>新建文件夹</button>
+      <button class="btn sm" onclick="toast('原型：导入本地 .sql 文件')"><svg class="icon"><use href="#i-up"/></svg>导入 .sql</button>
+      <button class="btn primary sm" onclick="toast('原型：新建 SQL 文件')"><svg class="icon"><use href="#i-plus"/></svg>新建 SQL</button>
+    </div>
+    <div class="split">
+      <div class="list-pane" style="width:230px">
+        <div class="head"><input class="input" placeholder="搜索 SQL 文件…"></div>
+        <div class="list-scroll">
+          <div class="list-row on"><svg class="icon t-ic"><use href="#i-folder"/></svg>全部 SQL <small>12</small></div>
+          <div class="list-row" style="padding-left:22px"><svg class="icon" style="color:var(--warn)"><use href="#i-folder"/></svg>日常查询 <small>5</small></div>
+          <div class="list-row" style="padding-left:22px"><svg class="icon" style="color:var(--warn)"><use href="#i-folder"/></svg>报表脚本 <small>4</small></div>
+          <div class="list-row" style="padding-left:22px"><svg class="icon" style="color:var(--warn)"><use href="#i-folder"/></svg>运维排查 <small>3</small></div>
+        </div>
+      </div>
+      <div class="detail-pane">
+        <div class="empty-hint">SQL 文件保存在本地目录 · 点「载入」回到查询页</div>
+        <div class="table-wrap">
+          <table><thead><tr><th>文件名</th><th>说明</th><th>所在目录</th><th>修改时间</th><th>操作</th></tr></thead><tbody>
+            <tr><td>📄 订单日报.sql</td><td>近 7 天各渠道成交汇总</td><td>日常查询</td><td>2026-11-29 10:38</td><td><button class="btn primary sm" onclick="loadSql('订单日报.sql')">载入</button><button class="btn ghost sm" onclick="toast('原型：编辑文件')"><svg class="icon"><use href="#i-edit"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除文件')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>📄 用户留存分析.sql</td><td>次日 / 7 日留存率</td><td>日常查询</td><td>2026-11-27 15:22</td><td><button class="btn primary sm" onclick="loadSql('用户留存分析.sql')">载入</button><button class="btn ghost sm" onclick="toast('原型：编辑文件')"><svg class="icon"><use href="#i-edit"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除文件')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>📄 GMV 月报.sql</td><td>月度 GMV 按区域汇总</td><td>报表脚本</td><td>2026-11-25 09:14</td><td><button class="btn primary sm" onclick="loadSql('GMV 月报.sql')">载入</button><button class="btn ghost sm" onclick="toast('原型：编辑文件')"><svg class="icon"><use href="#i-edit"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除文件')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>📄 分区数据量检查.sql</td><td>各分区行数与增长趋势</td><td>运维排查</td><td>2026-11-21 17:46</td><td><button class="btn primary sm" onclick="loadSql('分区数据量检查.sql')">载入</button><button class="btn ghost sm" onclick="toast('原型：编辑文件')"><svg class="icon"><use href="#i-edit"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除文件')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>📄 长任务排查.sql</td><td>运行超过 10 分钟的 Instance</td><td>运维排查</td><td>2026-11-18 11:03</td><td><button class="btn primary sm" onclick="loadSql('长任务排查.sql')">载入</button><button class="btn ghost sm" onclick="toast('原型：编辑文件')"><svg class="icon"><use href="#i-edit"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除文件')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>📄 漏斗转化.sql</td><td>下单 → 支付转化漏斗</td><td>日常查询</td><td>2026-11-15 14:30</td><td><button class="btn primary sm" onclick="loadSql('漏斗转化.sql')">载入</button><button class="btn ghost sm" onclick="toast('原型：编辑文件')"><svg class="icon"><use href="#i-edit"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除文件')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+          </tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 执行历史 -->
+  <section class="view" id="v-history">
+    <div class="view-head"><div><h1>执行历史</h1><p>本地记录每次执行，可一键重跑或查看日志，默认保留最近 30 天</p></div><span style="flex:1"></span>
+      <select class="select" style="min-width:110px"><option>全部状态</option><option>成功</option><option>失败</option><option>已取消</option></select>
+      <button class="btn sm" onclick="toast('原型：清空历史')"><svg class="icon"><use href="#i-trash"/></svg>清空</button>
+    </div>
+    <div class="lib">
+      <div class="empty-hint">今天 · 3 条</div>
+      <div class="table-wrap">
+        <table><thead><tr><th>执行时间</th><th>SQL 摘要</th><th>状态</th><th>耗时</th><th>结果</th><th>操作</th></tr></thead><tbody>
+          <tr><td>11-29 10:42</td><td>SELECT ds, channel, COUNT… FROM dwd_order_detail_di</td><td><span class="st ok">成功</span></td><td class="num">1.42s</td><td>8 行</td><td><button class="btn primary sm" onclick="rerun('订单日报.sql')">重跑</button><button class="btn ghost sm" onclick="go('logs')"><svg class="icon"><use href="#i-log"/></svg></button></td></tr>
+          <tr><td>11-29 09:31</td><td>INSERT OVERWRITE TABLE dws_channel_stats_di…</td><td><span class="st ok">成功</span></td><td class="num">38.6s</td><td>—</td><td><button class="btn primary sm" onclick="toast('原型：重跑该 SQL')">重跑</button><button class="btn ghost sm" onclick="go('logs')"><svg class="icon"><use href="#i-log"/></svg></button></td></tr>
+          <tr><td>11-29 08:15</td><td>SELECT * FROM ods_user_log_di WHERE ds=…</td><td><span class="st err">失败</span></td><td class="num">6.02s</td><td>—</td><td><button class="btn primary sm" onclick="toast('原型：重跑该 SQL')">重跑</button><button class="btn ghost sm" onclick="go('logs')"><svg class="icon"><use href="#i-log"/></svg></button></td></tr>
+          <tr><td>11-28 22:46</td><td>CREATE TABLE IF NOT EXISTS ads_gmv_dashboard…</td><td><span class="st ok">成功</span></td><td class="num">2.11s</td><td>—</td><td><button class="btn primary sm" onclick="toast('原型：重跑该 SQL')">重跑</button><button class="btn ghost sm" onclick="go('logs')"><svg class="icon"><use href="#i-log"/></svg></button></td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 运行中作业 -->
+  <section class="view" id="v-running">
+    <div class="view-head"><div><h1>运行中作业</h1><p>当前项目正在执行的 Instance，可查看进度或终止</p></div><span style="flex:1"></span>
+      <button class="btn sm" onclick="toast('原型：已刷新作业列表')"><svg class="icon"><use href="#i-refresh"/></svg>刷新</button>
+      <span class="pill">每 10 秒自动刷新</span>
+    </div>
+    <div class="lib">
+      <div class="empty-hint">prod_dw · 3 个作业运行中</div>
+      <div class="table-wrap">
+        <table><thead><tr><th>Instance ID</th><th>SQL 摘要</th><th>提交人</th><th>开始时间</th><th>已运行</th><th>进度</th><th>操作</th></tr></thead><tbody>
+          <tr><td style="font-family:var(--mono)">20261129205512301</td><td>INSERT OVERWRITE TABLE dws_order_summary_di…</td><td>panlf</td><td>20:55:12</td><td class="num">2m 18s</td><td><div style="display:flex;align-items:center;gap:7px"><div class="prog" style="width:80px"><i style="width:65%"></i></div>65%</div></td><td><button class="btn sm" onclick="go('logs')">日志</button><button class="btn sm danger" onclick="terminateJob(this)">终止</button></td></tr>
+          <tr><td style="font-family:var(--mono)">20261129205109877</td><td>SELECT * FROM ods_user_log_di WHERE ds='20261129'…</td><td>wangq</td><td>20:51:09</td><td class="num">6m 21s</td><td><div style="display:flex;align-items:center;gap:7px"><div class="prog" style="width:80px"><i style="width:32%"></i></div>32%</div></td><td><button class="btn sm" onclick="go('logs')">日志</button><button class="btn sm danger" onclick="terminateJob(this)">终止</button></td></tr>
+          <tr><td style="font-family:var(--mono)">20261129204733412</td><td>CREATE TABLE ads_retention_dashboard AS SELECT…</td><td>panlf</td><td>20:47:33</td><td class="num">9m 57s</td><td><div style="display:flex;align-items:center;gap:7px"><div class="prog" style="width:80px"><i style="width:88%"></i></div>88%</div></td><td><button class="btn sm" onclick="go('logs')">日志</button><button class="btn sm danger" onclick="terminateJob(this)">终止</button></td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 连接管理 -->
+  <section class="view" id="v-conn">
+    <div class="view-head"><div><h1>连接管理</h1><p>本地保存连接配置，支持一键测试连通性</p></div><span style="flex:1"></span>
+      <button class="btn sm" onclick="toast('原型：导出连接配置为 json')"><svg class="icon"><use href="#i-down"/></svg>导出配置</button>
+      <button class="btn sm" onclick="toast('原型：从 json 导入连接配置')"><svg class="icon"><use href="#i-up"/></svg>导入配置</button>
+      <button class="btn primary sm" onclick="toast('原型：弹出新建连接表单')"><svg class="icon"><use href="#i-plus"/></svg>新建连接</button>
+    </div>
+    <div class="card-grid">
+      <div class="card"><div class="card-top"><div class="ic"><svg class="icon"><use href="#i-link"/></svg></div><b>prod-dw · 生产数仓</b><span class="tag live">已连接</span></div>
+        <div class="kv"><span>Endpoint</span><span>http://odps.api.aliyun.com/api</span></div><div class="kv"><span>Project</span><span>prod_dw</span></div><div class="kv"><span>AccessId</span><span>LTAI5Q8k******pX2m</span></div>
+        <div class="card-acts"><button class="btn sm" onclick="toast('原型：测试连通性')">测试连接</button><button class="btn sm" onclick="toast('原型：编辑连接')"><svg class="icon"><use href="#i-edit"/></svg>编辑</button><button class="btn sm danger" onclick="toast('原型：删除连接')"><svg class="icon"><use href="#i-trash"/></svg></button></div></div>
+      <div class="card"><div class="card-top"><div class="ic"><svg class="icon"><use href="#i-link"/></svg></div><b>test-dw · 测试环境</b><span class="tag">未测试</span></div>
+        <div class="kv"><span>Endpoint</span><span>http://odps.test.aliyun.com/api</span></div><div class="kv"><span>Project</span><span>test_dw</span></div><div class="kv"><span>AccessId</span><span>LTAI7N2v******kL9q</span></div>
+        <div class="card-acts"><button class="btn sm" onclick="toast('原型：测试连通性')">测试连接</button><button class="btn sm" onclick="toast('原型：编辑连接')"><svg class="icon"><use href="#i-edit"/></svg>编辑</button><button class="btn sm danger" onclick="toast('原型：删除连接')"><svg class="icon"><use href="#i-trash"/></svg></button></div></div>
+      <div class="card"><div class="card-top"><div class="ic"><svg class="icon"><use href="#i-link"/></svg></div><b>local-mock · 本地模拟</b><span class="tag">未测试</span></div>
+        <div class="kv"><span>Endpoint</span><span>http://127.0.0.1:8080/api</span></div><div class="kv"><span>Project</span><span>mock</span></div><div class="kv"><span>AccessId</span><span>local_test</span></div>
+        <div class="card-acts"><button class="btn sm" onclick="toast('原型：测试连通性')">测试连接</button><button class="btn sm" onclick="toast('原型：编辑连接')"><svg class="icon"><use href="#i-edit"/></svg>编辑</button><button class="btn sm danger" onclick="toast('原型：删除连接')"><svg class="icon"><use href="#i-trash"/></svg></button></div></div>
+    </div>
+  </section>
+
+  <!-- 表浏览 -->
+  <section class="view" id="v-tables">
+    <div class="view-head"><div><h1>表浏览</h1><p>查看表结构、分区与数据预览，支持收藏与导入数据</p></div></div>
+    <div class="split">
+      <div class="list-pane">
+        <div class="head"><input class="input" id="tblSearch" placeholder="搜索表名 / 注释…" oninput="filterTbl()"><div style="font-size:10.5px;color:var(--faint)">prod_dw · 共 1,284 张表</div></div>
+        <div class="list-scroll" id="tblList">
+          <div class="list-row" style="color:var(--warn);font-size:11px;cursor:default">★ 收藏 <small>2</small></div>
+          <div class="list-row" data-name="dwd_order_detail_di"><span class="star on" onclick="event.stopPropagation();toggleStar(this)">★</span><svg class="icon t-ic"><use href="#i-table"/></svg>dwd_order_detail_di</div>
+          <div class="list-row" data-name="ads_gmv_dashboard"><span class="star on" onclick="event.stopPropagation();toggleStar(this)">★</span><svg class="icon t-ic"><use href="#i-table"/></svg>ads_gmv_dashboard</div>
+          <div class="list-row" style="color:var(--dim);font-size:11px;cursor:default">◷ 最近使用 <small>3</small></div>
+          <div class="list-row on" data-name="dim_user_info_df"><svg class="icon t-ic"><use href="#i-table"/></svg>dim_user_info_df <small>维表</small></div>
+          <div class="list-row" data-name="ods_user_log_di"><svg class="icon t-ic"><use href="#i-table"/></svg>ods_user_log_di <small>日志</small></div>
+          <div class="list-row" data-name="dws_channel_stats_di"><svg class="icon t-ic"><use href="#i-table"/></svg>dws_channel_stats_di <small>汇总</small></div>
+          <div class="list-row" data-name="dim_region_code"><svg class="icon t-ic"><use href="#i-table"/></svg>dim_region_code <small>维表</small></div>
+        </div>
+      </div>
+      <div class="detail-pane">
+        <div class="detail-head"><h2><svg class="icon" style="color:var(--purple)"><use href="#i-table"/></svg><span id="tblName">dim_user_info_df</span> <span class="pill">分区表</span></h2><div class="meta">项目 prod_dw · 生命周期 365 天 · 上次更新 2026-11-29 06:12 · 820 万行</div></div>
+        <div class="card-bar" style="height:34px">
+          <div class="tab on" onclick="switchTab(this,'fields')">字段（8）</div>
+          <div class="tab" onclick="switchTab(this,'preview')">数据预览</div>
+          <div class="tab" onclick="switchTab(this,'partitions')">分区（7）</div>
+          <div class="right"><button class="btn sm" onclick="toast('原型：Tunnel 上传 CSV 导入数据')"><svg class="icon"><use href="#i-up"/></svg>导入数据</button></div>
+        </div>
+        <div id="tab-fields" class="table-wrap">
+          <table><thead><tr><th>字段名</th><th>类型</th><th>注释</th></tr></thead><tbody>
+            <tr><td>user_id</td><td style="color:var(--dim)">STRING</td><td>用户 ID</td></tr><tr><td>ds</td><td style="color:var(--dim)">STRING</td><td>日期分区 yyyymmdd</td></tr>
+            <tr><td>nick_name</td><td style="color:var(--dim)">STRING</td><td>昵称</td></tr><tr><td>region</td><td style="color:var(--dim)">STRING</td><td>所属区域</td></tr>
+            <tr><td>reg_channel</td><td style="color:var(--dim)">STRING</td><td>注册渠道</td></tr><tr><td>level</td><td style="color:var(--dim)">BIGINT</td><td>用户等级</td></tr>
+            <tr><td>create_time</td><td style="color:var(--dim)">DATETIME</td><td>注册时间</td></tr><tr><td>dt</td><td style="color:var(--dim)">DATETIME</td><td>ETL 写入时间</td></tr>
+          </tbody></table>
+        </div>
+        <div id="tab-preview" class="table-wrap" style="display:none">
+          <table><thead><tr><th>user_id</th><th>ds</th><th>nick_name</th><th>region</th><th>level</th></tr></thead><tbody>
+            <tr><td>U10023891</td><td>20261129</td><td>晴天</td><td>华东</td><td class="num">5</td></tr>
+            <tr><td>U10023892</td><td>20261129</td><td>风起</td><td>华南</td><td class="num">3</td></tr>
+            <tr><td>U10023893</td><td>20261129</td><td>阿泽</td><td>华北</td><td class="num">7</td></tr>
+            <tr><td>U10023894</td><td>20261129</td><td>小满</td><td>华东</td><td class="num">2</td></tr>
+            <tr><td>U10023895</td><td>20261129</td><td>木木</td><td>西南</td><td class="num">4</td></tr>
+          </tbody></table>
+          <div class="empty-hint">显示前 5 行 · <button class="btn ghost sm" onclick="toast('原型：加载更多预览行')">加载更多</button></div>
+        </div>
+        <div id="tab-partitions" class="table-wrap" style="display:none">
+          <table><thead><tr><th>分区</th><th>行数</th><th>大小</th></tr></thead><tbody>
+            <tr><td>ds=20261129</td><td class="num">1,203,911</td><td>128.4 MB</td></tr><tr><td>ds=20261128</td><td class="num">1,187,442</td><td>126.1 MB</td></tr>
+            <tr><td>ds=20261127</td><td class="num">1,176,003</td><td>124.8 MB</td></tr>
+          </tbody></table>
+        </div>
+        <div class="res-foot"><span>点击字段可插入查询编辑器</span><div class="right"><button class="btn ghost sm" onclick="toast('原型：把 SELECT 语句插入编辑器')">插入 SELECT</button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 作业日志 -->
+  <section class="view log-page" id="v-logs">
+    <div class="log-list">
+      <div style="padding:10px 13px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--elev);z-index:1"><input class="input" placeholder="搜索 Instance ID / SQL…"></div>
+      <div class="log-item on"><div class="l1"><b>20261129104233891</b><span class="st ok">成功</span></div><div class="l2">SELECT ds, channel, COUNT(DISTINCT order_id)…</div></div>
+      <div class="log-item"><div class="l1"><b>20261129093112744</b><span class="st ok">成功</span></div><div class="l2">INSERT OVERWRITE TABLE dws_channel_stats_di…</div></div>
+      <div class="log-item"><div class="l1"><b>20261129081559012</b><span class="st err">失败</span></div><div class="l2">SELECT * FROM ods_user_log_di WHERE ds=…</div></div>
+      <div class="log-item"><div class="l1"><b>20261128224600178</b><span class="st ok">成功</span></div><div class="l2">CREATE TABLE IF NOT EXISTS ads_gmv_dashboard…</div></div>
+    </div>
+    <div class="log-detail">
+      <div class="bar"><b>20261129104233891</b><span class="pill">运行 1.42s</span><span style="flex:1"></span><button class="btn sm" onclick="toast('原型：打开浏览器 Logview')"><svg class="icon"><use href="#i-extern"/></svg>Logview 网页</button><button class="btn sm" onclick="toast('原型：复制日志')"><svg class="icon"><use href="#i-copy"/></svg>复制日志</button></div>
+      <div class="log-body">
+        <div><span class="ts">2026-11-29 10:42:33</span> <span class="lv-info">INFO</span> Instance created, id=20261129104233891</div>
+        <div><span class="ts">2026-11-29 10:42:33</span> <span class="lv-info">INFO</span> Submitting SQL job to project prod_dw</div>
+        <div><span class="ts">2026-11-29 10:42:34</span> <span class="lv-info">INFO</span> Job priority: 9, quota: default</div>
+        <div><span class="ts">2026-11-29 10:42:34</span> <span class="lv-warn">WARN</span> Table dwd_order_detail_di: full partition scan on ds (7 partitions)</div>
+        <div><span class="ts">2026-11-29 10:42:35</span> <span class="lv-info">INFO</span> Task 0: SQLTask is running…</div>
+        <div><span class="ts">2026-11-29 10:42:35</span> <span class="lv-info">INFO</span> Reading 1,284,920 rows from 7 partitions</div>
+        <div><span class="ts">2026-11-29 10:42:36</span> <span class="lv-err">ERROR</span> [retry 1/3] worker node timeout, reconnecting…</div>
+        <div><span class="ts">2026-11-29 10:42:37</span> <span class="lv-info">INFO</span> Retry succeeded, stage resumed</div>
+        <div><span class="ts">2026-11-29 10:42:38</span> <span class="hl">SUCCESS</span> Instance completed successfully in 1.42s</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 资源 / UDF -->
+  <section class="view" id="v-res">
+    <div class="view-head"><div><h1>资源 / UDF</h1><p>管理项目 Resource（jar / py / file）与函数注册</p></div></div>
+    <div class="lib">
+      <div class="card-bar"><div class="tab on">资源 (6)</div><div class="tab">函数 UDF (4)</div><div class="right"><button class="btn primary sm" onclick="toast('原型：上传资源文件')"><svg class="icon"><use href="#i-up"/></svg>上传资源</button></div></div>
+      <div class="empty-hint">项目 prod_dw · jar / py / file 资源</div>
+      <div class="table-wrap">
+        <table><thead><tr><th>资源名</th><th>类型</th><th>大小</th><th>创建时间</th><th>操作</th></tr></thead><tbody>
+          <tr><td>udf_mask_name.jar</td><td><span class="pill" style="color:var(--purple)">JAR</span></td><td class="num">24.6 KB</td><td>2026-10-14 11:23</td><td><button class="btn ghost sm" onclick="toast('原型：下载资源')"><svg class="icon"><use href="#i-down"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除资源')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+          <tr><td>udf_date_util.jar</td><td><span class="pill" style="color:var(--purple)">JAR</span></td><td class="num">108.2 KB</td><td>2026-09-28 09:40</td><td><button class="btn ghost sm" onclick="toast('原型：下载资源')"><svg class="icon"><use href="#i-down"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除资源')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+          <tr><td>udp_clean_rules.py</td><td><span class="pill" style="color:var(--cyan)">PY</span></td><td class="num">8.1 KB</td><td>2026-08-03 16:02</td><td><button class="btn ghost sm" onclick="toast('原型：下载资源')"><svg class="icon"><use href="#i-down"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除资源')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+          <tr><td>dict_region.csv</td><td><span class="pill">FILE</span></td><td class="num">1.3 MB</td><td>2026-07-19 14:55</td><td><button class="btn ghost sm" onclick="toast('原型：下载资源')"><svg class="icon"><use href="#i-down"/></svg></button><button class="btn ghost sm danger" onclick="toast('原型：删除资源')"><svg class="icon"><use href="#i-trash"/></svg></button></td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <div class="statusbar">
+    <span><span class="led"></span>prod_dw 已连接</span><span id="statusPage">SQL 查询</span>
+    <span class="right"><span>Go + Wails v2</span><span>v0.1.0</span></span>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=(s)=>document.querySelector(s), $$=(s)=>document.querySelectorAll(s);
+const names={query:'SQL 查询',sqllib:'SQL 库',history:'执行历史',running:'运行中作业',conn:'连接管理',tables:'表浏览',logs:'作业日志',res:'资源 / UDF'};
+const sqlFiles={
+  '订单日报.sql':'-- 订单日报：20261129 各渠道成交汇总\nSELECT ds, channel,\n       COUNT(DISTINCT order_id) AS order_cnt,\n       SUM(pay_amount) AS gmv\nFROM dwd_order_detail_di\nWHERE ds = \'20261129\'\n  AND pay_status = \'SUCCESS\'\nGROUP BY ds, channel\nORDER BY gmv DESC;',
+  '用户留存分析.sql':'-- 用户留存：次日 / 7 日\nSELECT reg_ds, COUNT(DISTINCT user_id) AS reg_uv\nFROM dwd_user_active_di\nWHERE reg_ds >= \'20261101\'\nGROUP BY reg_ds;',
+  'GMV 月报.sql':'-- 月度 GMV 按区域汇总\nSELECT region, SUM(pay_amount) AS gmv\nFROM dws_channel_stats_di\nWHERE ds BETWEEN \'20261101\' AND \'20261130\'\nGROUP BY region;',
+  '分区数据量检查.sql':'-- 检查各分区行数\nSELECT ds, COUNT(1) AS cnt\nFROM ods_user_log_di\nGROUP BY ds;',
+  '长任务排查.sql':'-- 运行超过 10 分钟的作业\nSELECT instance_id, owner, start_time\nFROM information_schema.instances\nWHERE status = \'RUNNING\';',
+  '漏斗转化.sql':'-- 下单 → 支付转化漏斗\nSELECT step, COUNT(DISTINCT user_id) AS uv\nFROM dwd_funnel_di\nGROUP BY step;'
+};
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function hlSql(s){
+  let h=escHtml(s);
+  h=h.replace(/(--[^\n]*)/g,'<span class="cm">$1</span>');
+  h=h.replace(/(\'(?:[^\']|\'\')*\')/g,'<span class="str">$1</span>');
+  h=h.replace(/\b(SELECT|FROM|WHERE|GROUP BY|ORDER BY|INSERT|OVERWRITE|TABLE|AND|OR|AS|DESC|ASC|BETWEEN|JOIN|ON|WITH|CREATE|IF|NOT|EXISTS|LIMIT|DISTINCT|PARTITION|CASE|WHEN|THEN|ELSE|END)\b/g,'<span class="kw">$1</span>');
+  h=h.replace(/\b(COUNT|SUM|AVG|MAX|MIN|DATEDIFF|NOW|COALESCE|NVL)\b/g,'<span class="fn">$1</span>');
+  return h;
+}
+function setCode(sql){
+  const lines=sql.split('\n');
+  $('#sqlCode').innerHTML=hlSql(sql);
+  $('#sqlLines').innerHTML=lines.map((_,i)=>i+1).join('<br>');
+}
+function loadSql(name){
+  const sql=sqlFiles[name];if(!sql)return;
+  setCode(sql);$('#sqlTab').innerHTML=name+' <span class="x">×</span>';
+  go('query');toast('已载入 SQL 文件：'+name);
+}
+function rerun(name){ loadSql(name); setTimeout(runSql,300); }
+const group2=['conn','tables','logs','res'];
+function go(page){
+  $$('.nav-item').forEach(b=>b.classList.toggle('on',b.dataset.page===page));
+  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+page));
+  $('#crumb').innerHTML=(group2.includes(page)?'数据与运维':'工作区')+' / <b>'+names[page]+'</b>';
+  $('#statusPage').textContent=names[page];
+  closeMenus();
+}
+$('.sidebar').addEventListener('click',e=>{const b=e.target.closest('.nav-item');if(b)go(b.dataset.page)});
+/* 数据仓下拉 */
+$('#connBtn').addEventListener('click',e=>{
+  e.stopPropagation();const m=$('#connMenu'),was=m.classList.contains('open');
+  closeMenus();if(!was){m.classList.add('open');$('#connBtn').classList.add('open')}
+});
+$$('.conn-opt').forEach(b=>b.addEventListener('click',()=>{
+  $$('.conn-opt').forEach(x=>{x.classList.toggle('on',x===b);x.querySelector('.ck').textContent=x===b?'✓':''});
+  const short=b.dataset.short;
+  $('#connBtn .meta b').textContent=short;
+  $('#connBtn .meta small').textContent=b.dataset.desc;
+  $('.conn-mini .txt').innerHTML='<b>'+short+'</b> · '+b.dataset.desc;
+  $('.statusbar>span:first-child').innerHTML='<span class="led"></span>'+b.dataset.proj+' 已连接';
+  closeMenus();toast('已切换数据仓：'+short+'（'+b.dataset.proj+'）');
+}));
+
+document.documentElement.dataset.theme='sky';
+$('#themeBtn').addEventListener('click',e=>{e.stopPropagation();$('#themeMenu').classList.toggle('open')});
+$$('.theme-opt').forEach(btn=>btn.addEventListener('click',()=>{
+  const t=btn.dataset.theme;document.documentElement.dataset.theme=t;
+  $$('.theme-opt').forEach(b=>{b.classList.toggle('on',b===btn);b.querySelector('.ck').textContent=b===btn?'✓':''});
+  $('#themeBtn use').setAttribute('href',t==='dark'?'#i-moon':'#i-sun');closeMenus();
+  toast('已切换主题：'+btn.textContent.trim());
+}));
+document.addEventListener('click',e=>{if(!e.target.closest('.dropdown')&&!e.target.closest('.theme-wrap')&&!e.target.closest('.conn-wrap'))closeMenus()});
+function closeMenus(){$$('.menu').forEach(m=>m.classList.remove('open'));$('#themeMenu').classList.remove('open');$('#connMenu').classList.remove('open');$('#connBtn').classList.remove('open')}
+function toggleMenu(id){const m=document.getElementById(id);const was=m.classList.contains('open');closeMenus();if(!was)m.classList.add('open')}
+function exportAs(fmt){
+  closeMenus();
+  const ext={excel:'.xlsx',json:'.json',csv:'.csv',txt:'.txt'}[fmt];
+  toast('原型：已按 '+fmt.toUpperCase()+' 格式导出结果集（'+ext+'）');
+}
+function formatSql(){
+  toast('原型：SQL 已格式化（关键字大写、缩进规范化）');
+}
+function precheck(){
+  toast('原型：预检完成 —— 扫描 1 个分区 / 约 128 MB / 预计 0.8 元，无全表扫描风险');
+}
+let running=false, timer=null, pct=0;
+function runSql(){
+  if(running){ cancelSql(); return; }
+  const btn=$('#runBtn');running=true;pct=0;
+  btn.className='btn stop sm';btn.innerHTML='<svg class="icon"><use href="#i-stop"/></svg>终止';
+  $('#resultBody').innerHTML='<div class="loading"><span class="spin"></span><div style="font-size:12px">正在提交 SQL 作业…</div><div class="prog"><i id="runProg" style="width:0%"></i></div><div id="runPct" style="font-size:11px;color:var(--faint)">0%</div></div>';
+  timer=setInterval(()=>{pct=Math.min(100,pct+9);const p=document.getElementById('runProg'),t=document.getElementById('runPct');
+    if(p)p.style.width=pct+'%';if(t)t.textContent='执行中 '+pct+'%';if(pct>=100)finishRun();},260);
+}
+function finishRun(){
+  clearInterval(timer);running=false;
+  const btn=$('#runBtn');btn.className='btn primary sm';btn.innerHTML='<svg class="icon"><use href="#i-play"/></svg>运行';
+  $('#resultBody').innerHTML=`<table id="resTable"><thead><tr>
+    <th onclick="sortCol(0)">ds <span class="ty">STRING</span><span class="sort"></span></th>
+    <th onclick="sortCol(1)">channel <span class="ty">STRING</span><span class="sort"></span></th>
+    <th onclick="sortCol(2)">order_cnt <span class="ty">BIGINT</span><span class="sort"></span></th>
+    <th onclick="sortCol(3)">gmv <span class="ty">DECIMAL</span><span class="sort"></span></th></tr></thead><tbody id="resRows">
+    <tr><td>20261129</td><td>APP</td><td class="num">48201</td><td class="num">3928450.00</td></tr>
+    <tr><td>20261129</td><td>WECHAT</td><td class="num">31760</td><td class="num">2614902.50</td></tr>
+    <tr><td>20261129</td><td>H5</td><td class="num">12408</td><td class="num">905331.00</td></tr>
+    <tr><td>20261128</td><td>APP</td><td class="num">46933</td><td class="num">3811207.00</td></tr>
+    </tbody></table>`;
+  toast('原型：执行完成，返回 2 个结果集');
+}
+function cancelSql(){
+  clearInterval(timer);running=false;
+  const btn=$('#runBtn');btn.className='btn primary sm';btn.innerHTML='<svg class="icon"><use href="#i-play"/></svg>运行';
+  $('#resultBody').innerHTML='<div class="loading"><span style="color:var(--warn)">⊘ 已取消</span><div style="font-size:11px;color:var(--faint)">Instance.Terminate() 已调用</div></div>';
+  toast('原型：已终止运行中的查询');
+}
+function terminateJob(btn){
+  const row=btn.closest('tr');row.style.opacity='.45';
+  row.querySelector('td:nth-child(5)').textContent='已终止';
+  const cell=row.querySelector('td:nth-child(6)');cell.innerHTML='<span class="st err">已取消</span>';
+  btn.disabled=true;btn.previousElementSibling.disabled=true;
+  toast('原型：Instance 已终止');
+}
+function filterResult(){
+  const q=$('#resFilter').value.trim().toLowerCase();
+  $$('#resRows tr').forEach(r=>r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none');
+}
+let sortDir={};
+function sortCol(i){
+  sortDir[i]=!sortDir[i];const asc=sortDir[i];
+  const tb=$('#resRows');if(!tb)return;
+  const rows=$$('#resRows tr');
+  rows.sort((a,b)=>{const x=a.cells[i].textContent.trim(),y=b.cells[i].textContent.trim();
+    const nx=parseFloat(x.replace(/,/g,'')),ny=parseFloat(y.replace(/,/g,''));
+    const cmp=!isNaN(nx)&&!isNaN(ny)?nx-ny:x.localeCompare(y);
+    return asc?cmp:-cmp;});
+  rows.forEach(r=>tb.appendChild(r));
+  $$('#resTable thead th').forEach((th,j)=>{const s=th.querySelector('.sort');if(s)s.textContent=j===i?(asc?'▲':'▼'):''});
+}
+function switchTab(el,name){
+  el.parentElement.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));el.classList.add('on');
+  ['fields','preview','partitions'].forEach(n=>{const d=document.getElementById('tab-'+n);if(d)d.style.display=n===name?'':'none'});
+}
+function toggleStar(el){el.classList.toggle('on');el.textContent=el.classList.contains('on')?'★':'☆';toast('原型：更新收藏状态')}
+$('#tblList').addEventListener('click',e=>{
+  const row=e.target.closest('.list-row[data-name]');if(!row)return;
+  $$('.list-row[data-name]').forEach(r=>r.classList.remove('on'));row.classList.add('on');
+  $('#tblName').textContent=row.dataset.name;
+});
+function filterTbl(){
+  const q=$('#tblSearch').value.toLowerCase();
+  $$('.list-row[data-name]').forEach(r=>r.style.display=r.dataset.name.toLowerCase().includes(q)?'':'none');
+}
+let tt;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600)}
+</script>
+</body>
+</html>

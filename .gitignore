@@ -1,0 +1,16 @@
+# 构建产物
+build/bin/
+frontend/dist/
+
+# 前端依赖
+node_modules/
+
+# Go
+*.test
+*.out
+
+# 日志 / 临时文件
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,561 @@
+// 仅用于浏览器内查看界面（无 Wails 运行时）。
+// 通过 preview.html 先于 main.ts 加载，向 window.go.main.App 注入假数据。
+// 生产构建不会打包本文件。
+
+import type {
+  Connection, ConnectionInput, FunctionInfo, HistoryEntry, InstanceInfo, InstanceLog,
+  LogLine, PrecheckResult, ResourceInfo, ResultPage, RunState, SQLFile, Settings,
+  TableDetail, TableInfo,
+} from '../types'
+
+const now = () => new Date().toISOString()
+
+const conns: Connection[] = [
+  {
+    id: 'c1', name: '生产集群 odps_prod', project: 'sx_data_center',
+    endpoint: 'https://service.cn-shanghai.maxcompute.aliyun.com/api',
+    tunnelHost: 'https://dt.cn-shanghai.maxcompute.aliyun.com',
+    accessId: 'LTAI5tQ****9f2c', accessIdMask: 'LTAI5tQ****9f2c', hasKey: true,
+    desc: '省级数据中台主库，只读查询', mock: false, status: 'connected',
+    lastTestedAt: now(), lastError: '',
+  },
+  {
+    id: 'c2', name: 'Mock 演示库', project: 'demo_project',
+    endpoint: 'mock://local', accessId: 'mock', accessIdMask: 'mock', hasKey: true,
+    desc: '离线演示数据，不连真实集群', mock: true, status: 'connected',
+    lastTestedAt: now(), lastError: '',
+  },
+  {
+    id: 'c3', name: '测试集群 odps_test', project: 'sx_test',
+    endpoint: 'https://service.cn-beijing.maxcompute.aliyun.com/api',
+    accessId: 'LTAI5tR****b71a', accessIdMask: 'LTAI5tR****b71a', hasKey: false,
+    desc: '', mock: false, status: 'error',
+    lastTestedAt: now(), lastError: 'InvalidAccessKeyId.NotFound: AccessKey 不存在',
+  },
+]
+
+const settings: Settings = {
+  theme: 'sky', activeConnId: 'c1', historyKeepDays: 30,
+  autoRefreshSec: 5, maxDisplayRows: 2000, confirmDestructive: true,
+  metaCacheEnabled: true, metaAutoRefreshMin: 30, defaultLimit: 1000,
+}
+
+const sqlFiles: SQLFile[] = [
+  {
+    id: 'f1', name: '日增量表行数核对', folder: '质量巡检',
+    desc: '对比源表与目标表分区行数差异',
+    content: `-- 日增量表行数核对
+SELECT a.dt,
+       a.src_cnt,
+       b.dst_cnt,
+       a.src_cnt - b.dst_cnt AS diff
+FROM (
+    SELECT dt, COUNT(1) AS src_cnt
+    FROM ods_order_detail
+    WHERE dt = '${'20261128'}'
+    GROUP BY dt
+) a
+LEFT JOIN (
+    SELECT dt, COUNT(1) AS dst_cnt
+    FROM dwd_order_detail
+    WHERE dt = '20261128'
+    GROUP BY dt
+) b ON a.dt = b.dt;`,
+    updatedAt: now(), createdAt: now(),
+  },
+  {
+    id: 'f2', name: '分区空值率巡检', folder: '质量巡检',
+    desc: '核心字段空值率超过 5% 告警',
+    content: `SELECT dt,
+       COUNT(1) AS total,
+       SUM(CASE WHEN id_card IS NULL THEN 1 ELSE 0 END) AS id_card_null
+FROM dwd_person_info
+WHERE dt = '20261128'
+GROUP BY dt;`,
+    updatedAt: now(), createdAt: now(),
+  },
+  {
+    id: 'f3', name: '开放数据集导出', folder: '数据开放',
+    desc: '按 irscode 导出开放目录清单',
+    content: `SELECT irscode, dataset_name, update_cycle
+FROM ods_open_dataset
+WHERE irscode LIKE '11%'
+LIMIT 1000;`,
+    updatedAt: now(), createdAt: now(),
+  },
+  {
+    id: 'f4', name: '临时排查', folder: '',
+    desc: '',
+    content: 'SELECT * FROM dwd_person_info LIMIT 20;',
+    updatedAt: now(), createdAt: now(),
+  },
+]
+
+// 预览用：label 就是表字段的中文注释，界面上渲染成「注释(字段名)」；
+// 故意留一列没有注释，验证回落成纯字段名。
+const columns = [
+  { name: 'dt', type: 'string', label: '分区日期' },
+  { name: 'dept_name', type: 'string', label: '部门名称' },
+  { name: 'order_cnt', type: 'bigint', label: '订单量' },
+  { name: 'amount', type: 'double', label: '金额' },
+  { name: 'update_time', type: 'datetime', label: '数据更新时间' },
+  { name: 'ext_info', type: 'string' },
+]
+
+const rawRows = [
+  ['20261128', '省本级', '128934', '9821347.55', '2026-11-29 03:12:44', '{"province":"山西省","city":"省本级","biz_code":"06003041","channel":[{"code":"APP","cnt":98213},{"code":"WEB","cnt":21874},{"code":"MINI","cnt":8847}],"sync":{"batch":"20261129_0312","source":"ods_match_core_di","dirty":false,"trace_id":"5f2c1a7e-9c33-4a71-b0d8-1f7a2c6e9b41"}}'],
+  ['20261128', '太原市', '88412', '6712098.10', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '大同市', '41207', '3120458.90', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '阳泉市', '19883', '1502334.25', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '长治市', '36711', '2789011.00', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '晋城市', '24310', '1877345.60', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '朔州市', '15920', '1201887.35', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '晋中市', '33108', '2534670.80', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '运城市', '39015', '2988110.45', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '忻州市', '22106', '1690223.15', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '临汾市', '35420', '2711560.70', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+  ['20261128', '吕梁市', '28904', '2204678.05', '2026-11-29 03:12:44', '{"batch":"20261129_0312"}'],
+]
+
+const history: HistoryEntry[] = [
+  {
+    id: 'h1', runId: 'r1', connId: 'c1', connName: '生产集群 odps_prod',
+    instanceId: '20261129031244567gabcdef1', sql: "SELECT dt, dept_name, COUNT(1) FROM dwd_order_detail WHERE dt = '20261128' GROUP BY dt, dept_name;",
+    summary: '按部门统计 2026-11-28 订单量', status: 'success',
+    startedAt: now(), durationMs: 8420, rowCount: 12, error: '', logview: 'https://logview.odps.aliyun.com/logview/?h=x',
+  },
+  {
+    id: 'h2', runId: 'r2', connId: 'c1', connName: '生产集群 odps_prod',
+    instanceId: '20261129030512234gabcdef2', sql: 'SELECT * FROM ods_open_dataset WHERE irscode IS NULL LIMIT 100;',
+    summary: '开放目录 irscode 缺失排查', status: 'failed',
+    startedAt: now(), durationMs: 2310, rowCount: 0,
+    error: 'ODPS-0130071: Semantic analysis exception - column irscode cannot be resolved',
+    logview: '',
+  },
+  {
+    id: 'h3', runId: 'r3', connId: 'c2', connName: 'Mock 演示库',
+    instanceId: '20261129025500111gabcdef3', sql: 'SELECT COUNT(1) FROM demo_sales;',
+    summary: '演示库计数', status: 'cancelled',
+    startedAt: now(), durationMs: 1200, rowCount: 0, error: '用户取消', logview: '',
+  },
+]
+
+const tables: TableInfo[] = [
+  { name: 'dwd_order_detail', comment: '订单明细宽表', type: 'managed', partitioned: true, rows: 128934221, size: 48_233_472_000, lastModified: '2026-11-29 03:12', schema: 'sx_data_center' },
+  { name: 'dwd_person_info', comment: '人口基础信息', type: 'managed', partitioned: true, rows: 43_882_110, size: 12_884_000_000, lastModified: '2026-11-29 02:58', schema: 'sx_data_center' },
+  { name: 'ods_open_dataset', comment: '开放数据集目录', type: 'external', partitioned: false, rows: 1822, size: 1_204_000, lastModified: '2026-11-28 21:30', schema: 'sx_data_center' },
+  { name: 'dws_dept_summary', comment: '部门日汇总', type: 'managed', partitioned: true, rows: 9_882_001, size: 2_100_000_000, lastModified: '2026-11-29 04:00', schema: 'sx_data_center' },
+  { name: 'tmp_migration_check', comment: '', type: 'managed', partitioned: false, rows: 0, size: 0, lastModified: '2026-11-20 10:11', schema: 'sx_data_center' },
+]
+
+// 造 1200 张表，用来验证「表特别多」时的列表渲染、搜索与刷新体验
+for (let i = 1; i <= 1200; i++) {
+  const n = String(i).padStart(4, '0')
+  tables.push({
+    name: `ods_open_dataset_${n}`,
+    comment: i % 7 === 0 ? '' : `开放数据集 ${n} 同步表`,
+    type: i % 11 === 0 ? 'external' : 'managed',
+    partitioned: i % 3 !== 0,
+    rows: (i * 137) % 900_000,
+    size: ((i * 137) % 900_000) * 120,
+    lastModified: `2026-11-${String(20 + (i % 9)).padStart(2, '0')} 0${i % 9}:12`,
+    schema: 'sx_data_center',
+  })
+}
+
+const tableDetail: TableDetail = {
+  name: 'dwd_order_detail', comment: '订单明细宽表', owner: 'sx_data_center',
+  type: 'managed', lifecycle: 365, rows: 128_934_221, size: 48_233_472_000,
+  lastModified: '2026-11-29 03:12', partitioned: true,
+  columns: [
+    { name: 'order_id', type: 'string', comment: '订单号', notNull: true, isPart: false },
+    { name: 'dept_code', type: 'string', comment: '部门编码', notNull: true, isPart: false },
+    { name: 'amount', type: 'decimal(18,2)', comment: '金额', notNull: false, isPart: false },
+    { name: 'create_time', type: 'datetime', comment: '创建时间', notNull: false, isPart: false },
+    { name: 'dt', type: 'string', comment: '分区日期', notNull: true, isPart: true },
+  ],
+  partitions: [
+    { spec: 'dt=20261129', rows: 421_883, size: 158_000_000, modified: '2026-11-29 03:12' },
+    { spec: 'dt=20261128', rows: 468_112, size: 172_400_000, modified: '2026-11-28 03:12' },
+    { spec: 'dt=20261127', rows: 455_209, size: 168_900_000, modified: '2026-11-27 03:12' },
+  ],
+}
+
+const instances: InstanceInfo[] = [
+  { id: '20261129031244567gabcdef1', connId: 'c1', owner: 'panlf', sql: "SELECT dt, dept_name, COUNT(1) FROM dwd_order_detail WHERE dt='20261128' GROUP BY dt, dept_name;", status: 'RUNNING', startedAt: now(), runningSec: 128, progress: 62, stage: 'SQLTask:MapReduce' },
+  { id: '20261129030911234gabcdef9', connId: 'c1', owner: 'panlf', sql: 'INSERT OVERWRITE TABLE dws_dept_summary PARTITION (dt) SELECT ...', status: 'RUNNING', startedAt: now(), runningSec: 41, progress: 18, stage: 'SQLTask:Waiting' },
+]
+
+const resources: ResourceInfo[] = [
+  { name: 'udf_mask.jar', type: 'jar', size: 1_884_221, created: '2026-11-20 09:11', comment: '脱敏 UDF' },
+  { name: 'dim_city.csv', type: 'file', size: 88_120, created: '2026-11-18 14:02', comment: '城市维表' },
+  { name: 'gen_report.py', type: 'py', size: 12_004, created: '2026-11-10 10:30', comment: '' },
+]
+
+const functions: FunctionInfo[] = [
+  { name: 'MaskName', class: 'com.sx.udf.MaskName', resources: ['udf_mask.jar'], created: '2026-11-20 09:30' },
+  { name: 'MaskIdCard', class: 'com.sx.udf.MaskIdCard', resources: ['udf_mask.jar'], created: '2026-11-20 09:30' },
+]
+
+const runStates = new Map<string, RunState>()
+let seq = 0
+
+// 预览用：当前这次执行的分页数据源，支持多结果集（desc 会被拆成表信息/列定义/分区列）
+type MockSet = { title?: string; columns: { name: string; type: string; label?: string }[]; rows: string[][] }
+let pageSets: MockSet[] = []
+const plainSets = (): MockSet[] => [{ columns, rows: rawRows }]
+
+const descSets = (): MockSet[] => [
+  {
+    title: '表信息',
+    columns: [{ name: '属性', type: '' }, { name: '值', type: '' }],
+    rows: [
+      ['Owner', 'RAM$ascm-org-1605517819814:sjj_sxmgsjjc_sjc'],
+      ['Project', 'sjj_sxmgsjjc_sjc'],
+      ['TableComment', '档案馆讲座相关信息'],
+      ['CreateTime', '2025-06-16 15:41:27'],
+      ['LastDDLTime', '2025-06-16 15:41:27'],
+      ['LastModifiedTime', '2026-11-24 04:42:37'],
+      ['InternalTable', 'YES'],
+      ['Size', '2512'],
+    ],
+  },
+  {
+    title: '列定义',
+    columns: [{ name: '列名', type: '' }, { name: '类型', type: '' }, { name: '注释', type: '' }],
+    rows: [
+      ['dagjzxx_id', 'bigint', '主键'],
+      ['dagjzxx_mc', 'string', '档案馆名称'],
+      ['dagjzxx_dz', 'string', '地址'],
+      ['dagjzxx_lxdh', 'string', '联系电话'],
+      ['create_time', 'datetime', '创建时间'],
+    ],
+  },
+  {
+    title: '分区列',
+    columns: [{ name: '列名', type: '' }, { name: '类型', type: '' }, { name: '注释', type: '' }],
+    rows: [['ds', 'string', '分区日期']],
+  },
+]
+
+function makeRun(sql: string, connId: string): RunState {
+  seq += 1
+  const conn = conns.find((c) => c.id === connId) ?? conns[0]
+  const run: RunState = {
+    runId: 'run' + seq, connId, connName: conn.name, project: conn.project,
+    instanceId: '202611290' + String(seq).padStart(3, '0') + 'gabcdef',
+    sql, status: 'running', progress: 12, stage: '提交作业',
+    message: 'Instance ' + seq, startedAt: now(), durationMs: 0,
+    resultSets: [], affectedRows: 0, logview: '', error: '', autoLimit: 1000,
+  }
+  runStates.set(run.runId, run)
+  pageSets = []
+  // 模拟异步推进
+  let step = 0
+  const timer = window.setInterval(() => {
+    step += 1
+    const cur = runStates.get(run.runId)
+    if (!cur) { window.clearInterval(timer); return }
+    if (step <= 3) {
+      cur.progress = 12 + step * 26
+      cur.stage = ['提交作业', 'SQLTask:Queue', 'SQLTask:Running', 'SQLTask:Fetching'][step] ?? 'Running'
+      cur.durationMs = step * 1800
+      return
+    }
+    window.clearInterval(timer)
+    if (sql.toLowerCase().includes('error')) {
+      cur.status = 'failed'
+      cur.error = 'ODPS-0130071: Semantic analysis exception - column xxx cannot be resolved'
+      cur.progress = 100
+      cur.durationMs = 6400
+      return
+    }
+    cur.status = 'success'
+    cur.progress = 100
+    cur.durationMs = 7400
+    const isDesc = /^\s*(desc|describe)\b/i.test(sql)
+    pageSets = isDesc ? descSets() : plainSets()
+    cur.autoLimit = isDesc ? 0 : 1000
+    cur.resultSets = pageSets.map((s, i) => ({
+      index: i, title: s.title, columns: s.columns, rowCount: s.rows.length, truncated: false,
+    }))
+  }, 900)
+  return run
+}
+
+function page(setIndex: number, offset: number, limit: number): ResultPage {
+  const sets = pageSets.length ? pageSets : plainSets()
+  const s = sets[setIndex] ?? sets[0]
+  return { columns: s.columns, rows: s.rows.slice(offset, offset + limit), offset, total: s.rows.length }
+}
+
+const app = {
+  Bootstrap: async () => ({
+    connections: conns, activeConnId: settings.activeConnId, settings,
+    folders: ['质量巡检', '数据开放'], sqlFiles, favorites: ['dwd_order_detail'],
+    app: { version: '1.0.0-mock', goVersion: 'go1.26', dataDir: 'C:\\AppData\\OdpsPilot', platform: 'windows/amd64' },
+  }),
+  GetAppInfo: async () => ({ version: '1.0.0-mock', goVersion: 'go1.26', dataDir: 'C:\\AppData\\OdpsPilot', platform: 'windows/amd64' }),
+  ListConnections: async () => conns,
+  SaveConnection: async (input: ConnectionInput) => {
+    const idx = conns.findIndex((c) => c.id === input.id)
+    const item: Connection = {
+      id: input.id || 'c' + (conns.length + 1), name: input.name, project: input.project,
+      endpoint: input.endpoint, tunnelHost: input.tunnelHost, accessId: input.accessId,
+      accessIdMask: input.accessId.slice(0, 6) + '****', hasKey: true,
+      desc: input.desc ?? '', mock: !!input.mock, status: 'unknown', lastTestedAt: now(), lastError: '',
+    }
+    if (idx >= 0) { conns[idx] = item } else { conns.push(item) }
+    return item
+  },
+  DeleteConnection: async (id: string) => {
+    const i = conns.findIndex((c) => c.id === id)
+    if (i >= 0) conns.splice(i, 1)
+  },
+  DisconnectConnection: async (id: string) => {
+    const c = conns.find((x) => x.id === id)!
+    c.status = 'disconnected'
+    c.lastError = ''
+    return c
+  },
+  TestConnection: async (id: string) => {
+    const c = conns.find((x) => x.id === id)!
+    c.status = 'connected'
+    c.lastTestedAt = now()
+    c.lastError = ''
+    return c
+  },
+  ActivateConnection: async (id: string) => { settings.activeConnId = id },
+  ExportConnections: async () => 'C:\\Temp\\odpspilot-connections.json',
+  ImportConnections: async () => ({ imported: 2, failed: [] }),
+  RunSQL: async (connId: string, sql: string) => makeRun(sql, connId).runId,
+  CancelRun: async (runId: string) => {
+    const r = runStates.get(runId)
+    if (r && r.status === 'running') { r.status = 'cancelled'; r.error = '用户取消' }
+  },
+  GetRun: async (runId: string) => runStates.get(runId) ?? makeRun('', 'c1'),
+  GetResultPage: async (_runId: string, setIndex: number, offset: number, limit: number) => page(setIndex, offset, limit),
+  GetRunLogs: async (): Promise<LogLine[]> => [
+    { time: '03:12:44', level: 'INFO', text: 'Instance 提交成功' },
+    { time: '03:12:46', level: 'INFO', text: 'SQLTask 进入队列' },
+    { time: '03:13:02', level: 'WARN', text: '分区裁剪生效，扫描 1 个分区' },
+    { time: '03:13:20', level: 'SUCCESS', text: '执行完成，返回 12 行' },
+  ],
+  RecentRuns: async () => [...runStates.values()],
+  FormatSQL: async (sql: string) => sql,
+  PrecheckSQL: async (): Promise<PrecheckResult> => ({
+    ok: true, scannedParts: 1, estimatedMb: 172.4, estimatedCost: 0.0035,
+    issues: [
+      { level: 'info', title: '分区裁剪生效', hint: 'WHERE 条件命中 1 个分区 dt=20261128' },
+      { level: 'warn', title: '全表扫描风险', hint: '建议补充 dt 条件以缩小扫描范围' },
+    ],
+    summary: '预计扫描 1 个分区 / 172.4 MB',
+  }),
+  ExportResult: async () => 'C:\\Temp\\odps-result-20261129.csv',
+  ListHistory: async () => history,
+  ClearHistory: async () => { history.length = 0 },
+  DeleteHistory: async (id: string) => {
+    const i = history.findIndex((h) => h.id === id)
+    if (i >= 0) history.splice(i, 1)
+  },
+  ListSQLFiles: async () => sqlFiles,
+  ListFolders: async () => ['质量巡检', '数据开放'],
+  SaveSQLFile: async (f: SQLFile) => {
+    const i = sqlFiles.findIndex((x) => x.id === f.id)
+    if (i >= 0) { sqlFiles[i] = f } else { sqlFiles.push({ ...f, id: 'f' + (sqlFiles.length + 1) }) }
+    return f
+  },
+  DeleteSQLFile: async (id: string) => {
+    const i = sqlFiles.findIndex((x) => x.id === id)
+    if (i >= 0) sqlFiles.splice(i, 1)
+  },
+  CreateFolder: async () => undefined,
+  DeleteFolder: async () => undefined,
+  ImportSQLFile: async () => sqlFiles[0],
+  ListTables: async (_connId: string, keyword: string, force: boolean) => {
+    const kw = (keyword || '').trim().toLowerCase()
+    const filtered = kw
+      ? tables.filter((t) => t.name.toLowerCase().includes(kw) || t.comment.includes(kw))
+      : tables
+    return {
+      tables: filtered,
+      total: tables.length,
+      fetchedAt: '2026-11-30 08:12:00',
+      fromCache: !force,
+      ageSec: force ? 0 : 1680,
+      warning: '',
+    }
+  },
+  RefreshTables: async (_connId: string) => ({
+    tables,
+    total: tables.length,
+    fetchedAt: '2026-11-30 08:39:00',
+    fromCache: false,
+    ageSec: 0,
+    warning: '',
+  }),
+  GetTable: async (_connId: string, name: string) => ({ ...tableDetail, name }),
+  GetMetaCacheInfo: async () => ({
+    connId: 'c1', tables: tables.length, fetchedAt: '2026-11-30 08:12:00',
+    ageSeconds: 1680, fileBytes: 268_400, detailCount: 2,
+  }),
+  ClearMetaCache: async () => undefined,
+  GetDataDirInfo: async () => ({
+    current: 'C:\\Users\\Breeze\\AppData\\Roaming\\OdpsPilot',
+    default: 'C:\\Users\\Breeze\\AppData\\Roaming\\OdpsPilot',
+    custom: false,
+    configFile: 'C:\\Users\\Breeze\\AppData\\Roaming\\OdpsPilot\\config.json',
+    cacheDir: 'C:\\Users\\Breeze\\AppData\\Roaming\\OdpsPilot\\cache',
+    logDir: 'C:\\Users\\Breeze\\AppData\\Roaming\\OdpsPilot\\logs',
+    writable: true,
+    exists: true,
+  }),
+  ChooseDataDir: async () => 'D:\\OdpsPilotData',
+  ApplyDataDir: async (p: string) => p,
+  ResetDataDir: async () => undefined,
+  OpenDataDir: async () => undefined,
+  OpenLogDir: async () => undefined,
+  RestartApp: () => undefined,
+  PreviewTable: async (_c: string, _n: string, limit: number) => page(0, 0, limit),
+  ListFavorites: async () => ['dwd_order_detail'],
+  ToggleFavorite: async () => true,
+  ListRunning: async () => instances,
+  TerminateInstance: async () => undefined,
+  GetInstanceLog: async (_connId: string, instanceId: string): Promise<InstanceLog> => ({
+    instanceId: instanceId || '20261129031244567gabcdef1',
+    taskName: 'AnonymousSQLTask',
+    status: instanceId === '20261129030512234gabcdef2' ? 'TERMINATED' : 'SUCCESS',
+    owner: 'sxmgsjjc_sjc', startTime: '2026-11-29 03:12:44', endTime: '2026-11-29 03:12:52',
+    durationMs: 8420,
+    logview: 'https://logview.odps.aliyun.com/logview/?h=x',
+    tasks: [
+      {
+        name: 'AnonymousSQLTask', type: 'SQL',
+        status: instanceId === '20261129030512234gabcdef2' ? 'FAILED' : 'SUCCESS',
+        startTime: '2026-11-29 03:12:45', endTime: '2026-11-29 03:12:52', durationMs: 7120,
+      },
+    ],
+    stages: instanceId === '20261129030512234gabcdef2'
+      ? [{ id: 'M1_1', status: 'KILLED', totalWorkers: 6, runningWorkers: 4, inputRecords: 320400, outputRecords: 0, percent: 17 }]
+      : [
+          { id: 'R2_1', status: 'FINISHED', totalWorkers: 12, runningWorkers: 12, inputRecords: 1842300, outputRecords: 3261, percent: 100 },
+          { id: 'M1_1', status: 'FINISHED', totalWorkers: 6, runningWorkers: 6, inputRecords: 1842300, outputRecords: 1842300, percent: 100 },
+        ],
+    summary: instanceId === '20261129030512234gabcdef2'
+      ? [
+          'SQL: SELECT * FROM ods_open_dataset WHERE irscode IS NULL LIMIT 100;',
+          '',
+          'ODPS-0130071:[1,15] Semantic analysis exception - column irscode cannot be resolved',
+          'Failed with 1 error(s) in 0.42s',
+        ].join('\n')
+      : [
+          'SQL: SELECT ds, channel, COUNT(DISTINCT order_id) AS order_cnt, SUM(pay_amount) AS gmv',
+          'FROM dwd_order_detail_di WHERE ds = \'20261129\' GROUP BY ds, channel;',
+          '',
+          'Task Type: SQL',
+          'Input: sjj_sxmgsjjc_sjc.dwd_order_detail_di(ds=20261129)',
+          'Output: sjj_sxmgsjjc_sjc.anonymous_result_1',
+          'Records: 1,842,300 in / 3,261 out',
+          'Cost: CPU 12.4s, Memory 3.1 GB, CU 1.83',
+        ].join('\n'),
+    plan: '{\n  "stages": [\n    { "id": "M1_1", "type": "MAP", "workers": 6 },\n    { "id": "R2_1", "type": "REDUCE", "workers": 12 }\n  ]\n}',
+    detail: '{\n  "taskname": "AnonymousSQLTask",\n  "type": "SQL",\n  "status": "SUCCESS",\n  "settings": { "odps.sql.mapper.split.size": "256" },\n  "cost": { "cpu": 12.4, "memoryGB": 3.1 }\n}',
+    lines: [
+      { time: '03:12:44', level: 'INFO', text: '提交 SQL 作业到项目 sjj_sxmgsjjc_sjc' },
+      { time: '03:12:45', level: 'INFO', text: 'Task AnonymousSQLTask (SQL) RUNNING' },
+      { time: '03:12:47', level: 'INFO', text: 'Stage M1_1 完成，输入 1,842,300 条' },
+      { time: '03:12:52', level: 'SUCCESS', text: 'Task AnonymousSQLTask (SQL) SUCCESS · 耗时 7.1s' },
+      { time: '03:12:52', level: 'SUCCESS', text: 'Instance 20261129031244567gabcdef1 执行完成' },
+    ],
+  }),
+  GetLogviewURL: async () => 'https://logview.odps.aliyun.com/logview/?h=x',
+  ListResources: async () => resources,
+  ListFunctions: async () => functions,
+  DeleteResource: async () => undefined,
+  GetSettings: async () => settings,
+  SaveSettings: async (s: Settings) => { Object.assign(settings, s) },
+  Minimise: () => undefined,
+  ToggleMaximise: () => undefined,
+  CloseApp: () => undefined,
+  OpenExternal: async () => undefined,
+
+  // ---- 数据导入（浏览器预览用）----
+  ChooseImportFile: async () => demoImportPreview(',', 'utf-8', true),
+  PreviewImport: async (_path: string, opt: { delimiter: string; hasHeader: boolean; encoding: string }) =>
+    demoImportPreview(opt.delimiter, opt.encoding, opt.hasHeader),
+  ImportTableData: async (req: { table: string; path: string; partition: string }) => {
+    const total = 480
+    for (let i = 1; i <= 10; i++) {
+      await new Promise((r) => setTimeout(r, 160))
+      emitMockEvent('import:progress', {
+        table: req.table,
+        stage: '写入数据',
+        percent: Math.round((i / 10) * 96),
+        message: `已写入 ${Math.round((total * i) / 10)} 行`,
+      })
+    }
+    return {
+      table: req.table,
+      rows: total,
+      skipped: 0,
+      elapsedMs: 1650,
+      partition: req.partition || '',
+      message: `已写入 ${total} 行，耗时 1.7s`,
+    }
+  },
+  CancelImport: () => undefined,
+}
+
+// 浏览器预览时模拟"用户选了一个 CSV 文件"
+function demoImportPreview(delimiter: string, encoding: string, hasHeader: boolean) {
+  const d = delimiter || ','
+  const header = ['order_id', 'dt', 'dept_name', 'amount', 'create_time']
+  const raw = [
+    ['20261129001', '20261129', '华东大区', '1288.50', '2026-11-29 09:12:31'],
+    ['20261129002', '20261129', '华南大区', '860.00', '2026-11-29 09:15:02'],
+    ['20261129003', '20261129', '华北大区', '2310.75', '2026-11-29 09:20:44'],
+    ['20261129004', '20261129', '西南大区', '455.20', '2026-11-29 09:31:18'],
+  ]
+  void d
+  return {
+    path: 'C:////Users////demo////Downloads////order_detail_20261129.csv',
+    name: 'order_detail_20261129.csv',
+    size: 182_400,
+    delimiter,
+    encoding,
+    hasHeader,
+    header: hasHeader ? header : [],
+    rows: raw,
+    scanLines: raw.length,
+  }
+}
+
+// 浏览器预览里没有 Wails 的 runtime，用内存事件总线代替
+const mockListeners: Record<string, ((...a: unknown[]) => void)[]> = {}
+;(window as unknown as { runtime?: unknown }).runtime = {
+  EventsOn(name: string, cb: (...a: unknown[]) => void) {
+    ;(mockListeners[name] ||= []).push(cb)
+  },
+  EventsOff(name: string) {
+    delete mockListeners[name]
+  },
+}
+
+function emitMockEvent(name: string, payload: unknown) {
+  for (const cb of mockListeners[name] || []) cb(payload)
+}
+
+// Wails 通过网络/序列化传值，每次调用都是新对象。
+// 这里必须深拷贝，否则界面拿到的是同一个可变引用，Vue 响应式不会触发。
+function clone<T>(v: T): T {
+  return v === undefined || v === null || typeof v !== 'object' ? v : JSON.parse(JSON.stringify(v))
+}
+
+const bridged: Record<string, unknown> = {}
+for (const [key, fn] of Object.entries(app)) {
+  bridged[key] = typeof fn === 'function'
+    ? async (...args: unknown[]) => clone(await (fn as (...a: unknown[]) => unknown)(...args))
+    : fn
+}
+
+;(window as unknown as { go: unknown }).go = { main: { App: bridged } }

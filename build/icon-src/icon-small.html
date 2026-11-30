@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="150" y1="40" x2="880" y2="990" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3E7FEE" />
+      <stop offset="0.46" stop-color="#4B5FD9" />
+      <stop offset="1" stop-color="#7A50C6" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.76" cy="0.2" r="0.46">
+      <stop offset="0" stop-color="#9DE6FF" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#9DE6FF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="shade" x1="512" y1="640" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1B1E63" stop-opacity="0" />
+      <stop offset="1" stop-color="#1B1E63" stop-opacity="0.32" />
+    </linearGradient>
+    <clipPath id="round">
+      <rect x="0" y="0" width="1024" height="1024" rx="232" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#round)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)" />
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#glow)" />
+    <rect x="0" y="640" width="1024" height="384" fill="url(#shade)" />
+    <rect x="1.5" y="1.5" width="1021" height="1021" rx="231" stroke="#FFFFFF" stroke-opacity="0.26" stroke-width="3" />
+  </g>
+
+  <!-- 极小尺寸专用：单段上升线 + 星，缩小后仍清晰 -->
+  <path d="M330 700 L616 410" stroke="#16225E" stroke-opacity="0.14" stroke-width="140"
+        stroke-linecap="round" transform="translate(0,16)" />
+  <path d="M330 700 L616 410" stroke="#FFFFFF" stroke-width="140" stroke-linecap="round" />
+
+  <path d="M792 150
+           C804 232 848 274 926 284
+           C848 294 804 336 792 418
+           C780 336 736 294 658 284
+           C736 274 780 232 792 150 Z"
+        fill="#FFFFFF" />
+</svg>
+</body>
+</html>
