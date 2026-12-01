@@ -4,7 +4,7 @@
 import type {
   Bootstrap, Connection, ConnectionInput, DataDirInfo, FunctionInfo, HistoryEntry, InstanceInfo,
   InstanceLog, LogLine, MetaCacheInfo, PrecheckResult, ResourceInfo, ResultPage, RunState, SQLFile,
-  Settings, TableDetail, TableListResult,
+  Settings, TableDetail, TableGrants, TableListResult,
   ImportOptions, ImportPreview, ImportRequest, ImportResult, ImportConnectionsResult,
 } from '../types'
 
@@ -45,6 +45,7 @@ interface WailsApp {
   ListTables(connId: string, keyword: string, force: boolean): Promise<TableListResult>
   RefreshTables(connId: string): Promise<TableListResult>
   GetTable(connId: string, name: string, force: boolean): Promise<TableDetail>
+  GetTableGrants(connId: string, name: string): Promise<TableGrants>
   PreviewTable(connId: string, name: string, limit: number): Promise<ResultPage>
   ListFavorites(): Promise<string[]>
   ToggleFavorite(name: string): Promise<boolean>
@@ -141,6 +142,8 @@ export const api = {
   refreshTables: (connId: string) => call('RefreshTables', connId) as Promise<TableListResult>,
   getTable: (connId: string, name: string, force = false) =>
     call('GetTable', connId, name, force) as Promise<TableDetail>,
+  getTableGrants: (connId: string, name: string) =>
+    call('GetTableGrants', connId, name) as Promise<TableGrants>,
   previewTable: (connId: string, name: string, limit: number) =>
     call('PreviewTable', connId, name, limit) as Promise<ResultPage>,
   listFavorites: () => list(call('ListFavorites') as Promise<string[]>),

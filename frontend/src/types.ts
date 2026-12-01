@@ -138,6 +138,30 @@ export interface TableDetail {
   partitioned: boolean
   columns: ColumnInfo[]
   partitions: PartitionInfo[]
+  // 补充元信息
+  project: string
+  created: string
+  lastDdl: string
+  lastAccess: string
+  fileNum: number
+  physicalSize: number
+  isView: boolean
+  viewText: string
+}
+
+export interface TableGrant {
+  principal: string
+  kind: string
+  name: string
+  source: string
+  privileges: string[]
+}
+
+export interface TableGrants {
+  table: string
+  grants: TableGrant[]
+  raw: string
+  error: string
 }
 
 export interface InstanceInfo {
@@ -167,14 +191,41 @@ export interface TaskInfo {
   durationMs: number
 }
 
+export interface WorkerInfo {
+  id: string
+  status: string
+  type: string
+  startTime: string
+  endTime: string
+  durationMs: number
+  inputOps: string[]
+  inputRecords: number
+  inputBytes: number
+  outputOps: string[]
+  outputRecords: number
+  outputBytes: number
+  tables: string[]
+  cluster: string
+}
+
 export interface StageInfo {
   id: string
+  short: string
   status: string
   totalWorkers: number
   runningWorkers: number
   inputRecords: number
   outputRecords: number
+  inputBytes: number
+  outputBytes: number
+  inputOps: string[]
+  outputOps: string[]
+  inputTables: string[]
+  startTime: string
+  endTime: string
+  durationMs: number
   percent: number
+  workers?: WorkerInfo[]
 }
 
 export interface InstanceLog {

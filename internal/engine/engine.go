@@ -1,0 +1,52 @@
+// Package engine 定义数据源抽象与执行管理。
+package engine
+
+import (
+	"context"
+
+	"OdpsPilot/internal/model"
+)
+
+// Progress 进度回调：阶段、百分比、说明。
+type Progress func(stage string, pct int, msg string)
+
+// LogSink 追加一行作业日志。
+type LogSink func(model.LogLine)
+
+// Outcome 一次执行的产出。
+type Outcome struct {
+	InstanceID string
+	ResultSets []model.ResultSetMeta
+	Data       [][][]string
+	Affected   int64
+	Logview    string
+	Message    string
+}
+
+// DataSource 抽象一个可执行 SQL 的数据源（真实 ODPS 或本地模拟）。
+type DataSource interface {
+	ID() string
+	Ping(ctx context.Context) error
+	Execute(ctx context.Context, sql string, p Progress, log LogSink) (*Outcome, error)
+	Tables(ctx context.Context, keyword string) ([]model.TableInfo, error)
+	Table(ctx context.Context, name string) (*model.TableDetail, error)
+	// TableGrants 查表的对外授权（SHOW GRANTS）
+	TableGrants(ctx context.Context, name string) (*model.TableGrants, error)
+	Preview(ctx context.Context, name string, limit int) (*model.ResultPage, error)
+	RunningInstances(ctx context.Context) ([]model.InstanceInfo, error)
+	Terminate(ctx context.Context, instanceID string) error
+	InstanceLog(ctx context.Context, instanceID string) (*model.InstanceLog, error)
+	Logview(ctx context.Context, instanceID string) (string, error)
+	Resources(ctx context.Context) ([]model.ResourceInfo, error)
+	Functions(ctx context.Context) ([]model.FunctionInfo, error)
+	DeleteResource(ctx context.Context, name string) error
+	// ImportTable 把本地文件写入表，供「表浏览 → 导入数据」使用
+	ImportTable(ctx context.Context, req model.ImportRequest, p Progress, log LogSink) (*model.ImportResult, error)
+	Close()
+}
+
+// RowLimiter 让数据源感知单次执行最多保留多少行（与设置「最大显示行数」一致）。
+// 实现方应在拉取结果时就按上限截断，避免白拉一堆注定被丢弃的行。
+type RowLimiter interface {
+	SetRowCap(n int)
+}

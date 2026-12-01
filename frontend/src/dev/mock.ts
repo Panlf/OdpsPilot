@@ -146,6 +146,7 @@ const tables: TableInfo[] = [
   { name: 'ods_open_dataset', comment: '开放数据集目录', type: 'external', partitioned: false, rows: 1822, size: 1_204_000, lastModified: '2026-11-28 21:30', schema: 'sx_data_center' },
   { name: 'dws_dept_summary', comment: '部门日汇总', type: 'managed', partitioned: true, rows: 9_882_001, size: 2_100_000_000, lastModified: '2026-11-29 04:00', schema: 'sx_data_center' },
   { name: 'tmp_migration_check', comment: '', type: 'managed', partitioned: false, rows: 0, size: 0, lastModified: '2026-11-20 10:11', schema: 'sx_data_center' },
+  { name: 'vw_dept_order_summary', comment: '部门订单汇总视图', type: 'VIRTUAL_VIEW', partitioned: false, rows: 0, size: 0, lastModified: '2026-11-29 05:20', schema: 'sx_data_center' },
 ]
 
 // 造 1200 张表，用来验证「表特别多」时的列表渲染、搜索与刷新体验
@@ -165,8 +166,16 @@ for (let i = 1; i <= 1200; i++) {
 
 const tableDetail: TableDetail = {
   name: 'dwd_order_detail', comment: '订单明细宽表', owner: 'sx_data_center',
-  type: 'managed', lifecycle: 365, rows: 128_934_221, size: 48_233_472_000,
-  lastModified: '2026-11-29 03:12', partitioned: true,
+  type: 'MANAGED_TABLE', lifecycle: 365, rows: 128_934_221, size: 48_233_472_000,
+  lastModified: '2026-11-29 03:12:41', partitioned: true,
+  project: 'demo_project',
+  created: '2025-08-14 09:22:10',
+  lastDdl: '2026-11-20 17:41:02',
+  lastAccess: '2026-11-29 03:12:41',
+  fileNum: 12841,
+  physicalSize: 19_293_388_800,
+  isView: false,
+  viewText: '',
   columns: [
     { name: 'order_id', type: 'string', comment: '订单号', notNull: true, isPart: false },
     { name: 'dept_code', type: 'string', comment: '部门编码', notNull: true, isPart: false },
@@ -200,9 +209,10 @@ const functions: FunctionInfo[] = [
 const runStates = new Map<string, RunState>()
 let seq = 0
 
-// 预览用：当前这次执行的分页数据源，支持多结果集（desc 会被拆成表信息/列定义/分区列）
+// 预览用：按 runId 分开存分页数据，多面板切换时各自保持自己的结果集
+// （真实后端按 runId 缓存，mock 若全局共用一个数组，旧面板会读到新查询的数据）
 type MockSet = { title?: string; columns: { name: string; type: string; label?: string }[]; rows: string[][] }
-let pageSets: MockSet[] = []
+const pageSetsByRun = new Map<string, MockSet[]>()
 const plainSets = (): MockSet[] => [{ columns, rows: rawRows }]
 
 const descSets = (): MockSet[] => [
@@ -249,7 +259,7 @@ function makeRun(sql: string, connId: string): RunState {
     resultSets: [], affectedRows: 0, logview: '', error: '', autoLimit: 1000,
   }
   runStates.set(run.runId, run)
-  pageSets = []
+  pageSetsByRun.set(run.runId, [])
   // 模拟异步推进
   let step = 0
   const timer = window.setInterval(() => {
@@ -274,18 +284,19 @@ function makeRun(sql: string, connId: string): RunState {
     cur.progress = 100
     cur.durationMs = 7400
     const isDesc = /^\s*(desc|describe)\b/i.test(sql)
-    pageSets = isDesc ? descSets() : plainSets()
+    const sets = isDesc ? descSets() : plainSets()
+    pageSetsByRun.set(run.runId, sets)
     cur.autoLimit = isDesc ? 0 : 1000
-    cur.resultSets = pageSets.map((s, i) => ({
+    cur.resultSets = sets.map((s, i) => ({
       index: i, title: s.title, columns: s.columns, rowCount: s.rows.length, truncated: false,
     }))
   }, 900)
   return run
 }
 
-function page(setIndex: number, offset: number, limit: number): ResultPage {
-  const sets = pageSets.length ? pageSets : plainSets()
-  const s = sets[setIndex] ?? sets[0]
+function page(runId: string, setIndex: number, offset: number, limit: number): ResultPage {
+  const sets = pageSetsByRun.get(runId) ?? []
+  const s = sets[setIndex] ?? (sets.length ? sets[0] : plainSets()[0])
   return { columns: s.columns, rows: s.rows.slice(offset, offset + limit), offset, total: s.rows.length }
 }
 
@@ -334,7 +345,7 @@ const app = {
     if (r && r.status === 'running') { r.status = 'cancelled'; r.error = '用户取消' }
   },
   GetRun: async (runId: string) => runStates.get(runId) ?? makeRun('', 'c1'),
-  GetResultPage: async (_runId: string, setIndex: number, offset: number, limit: number) => page(setIndex, offset, limit),
+  GetResultPage: async (runId: string, setIndex: number, offset: number, limit: number) => page(runId, setIndex, offset, limit),
   GetRunLogs: async (): Promise<LogLine[]> => [
     { time: '03:12:44', level: 'INFO', text: 'Instance 提交成功' },
     { time: '03:12:46', level: 'INFO', text: 'SQLTask 进入队列' },
@@ -394,7 +405,28 @@ const app = {
     ageSec: 0,
     warning: '',
   }),
-  GetTable: async (_connId: string, name: string) => ({ ...tableDetail, name }),
+  GetTable: async (_connId: string, name: string) => {
+    // 名字里带 vw_ 的当视图，方便预览「视图定义」页
+    if (name.startsWith('vw_')) {
+      return {
+        ...tableDetail, name, type: 'VIRTUAL_VIEW', isView: true, partitioned: false,
+        rows: 0, size: 0, fileNum: 0, physicalSize: 0,
+        viewText: "SELECT dt,\n       dept_code,\n       COUNT(1) AS order_cnt,\n       SUM(amount) AS total_amount\nFROM dwd_order_detail\nWHERE dt >= '20261125'\nGROUP BY dt, dept_code;",
+        partitions: [],
+      }
+    }
+    return { ...tableDetail, name }
+  },
+  GetTableGrants: async (_connId: string, name: string) => ({
+    table: name,
+    grants: [
+      { principal: 'user/RAM$1805893180:sjj_sxmgsjjc_sjc', kind: 'USER', name: 'sjj_sxmgsjjc_sjc', source: 'ACL', privileges: ['Select', 'Describe'] },
+      { principal: 'role/role_project_admin', kind: 'ROLE', name: 'role_project_admin', source: 'POLICY', privileges: ['odps:*'] },
+      { principal: 'package/package_share_read', kind: 'PACKAGE', name: 'package_share_read', source: 'PACKAGE', privileges: ['Select'] },
+    ],
+    raw: '',
+    error: '',
+  }),
   GetMetaCacheInfo: async () => ({
     connId: 'c1', tables: tables.length, fetchedAt: '2026-11-30 08:12:00',
     ageSeconds: 1680, fileBytes: 268_400, detailCount: 2,
@@ -416,7 +448,10 @@ const app = {
   OpenDataDir: async () => undefined,
   OpenLogDir: async () => undefined,
   RestartApp: () => undefined,
-  PreviewTable: async (_c: string, _n: string, limit: number) => page(0, 0, limit),
+  PreviewTable: async (_c: string, _n: string, limit: number) => {
+    const s = plainSets()[0]
+    return { columns: s.columns, rows: s.rows.slice(0, limit), offset: 0, total: s.rows.length }
+  },
   ListFavorites: async () => ['dwd_order_detail'],
   ToggleFavorite: async () => true,
   ListRunning: async () => instances,
@@ -436,10 +471,52 @@ const app = {
       },
     ],
     stages: instanceId === '20261129030512234gabcdef2'
-      ? [{ id: 'M1_1', status: 'KILLED', totalWorkers: 6, runningWorkers: 4, inputRecords: 320400, outputRecords: 0, percent: 17 }]
+      ? [{
+          id: 'M1_dwd_order_detail_di_20261129031244567gabcdef1_SQL_0_1_0_job_0', short: 'M1',
+          status: 'KILLED', totalWorkers: 6, runningWorkers: 4,
+          inputRecords: 320400, outputRecords: 0, inputBytes: 142068314, outputBytes: 0,
+          inputOps: ['TableScan1'], outputOps: ['StreamLineWrite1'],
+          inputTables: ['sjj_sxmgsjjc_sjc.dwd_order_detail_di'],
+          startTime: '2026-11-29 03:12:47', endTime: '2026-11-29 03:12:52', durationMs: 5120, percent: 17,
+          workers: [0, 1, 2, 3].map((i) => ({
+            id: `M1#${i}_0`, status: 'RUNNING', type: 'Normal',
+            startTime: '2026-11-29 03:12:47', endTime: '2026-11-29 03:12:52', durationMs: 5120,
+            inputOps: ['TableScan1'], inputRecords: 53400, inputBytes: 23678052,
+            outputOps: ['StreamLineWrite1'], outputRecords: 0, outputBytes: 0,
+            tables: ['sjj_sxmgsjjc_sjc.dwd_order_detail_di'], cluster: 'HybridOdpsCluster-A',
+          })),
+        }]
       : [
-          { id: 'R2_1', status: 'FINISHED', totalWorkers: 12, runningWorkers: 12, inputRecords: 1842300, outputRecords: 3261, percent: 100 },
-          { id: 'M1_1', status: 'FINISHED', totalWorkers: 6, runningWorkers: 6, inputRecords: 1842300, outputRecords: 1842300, percent: 100 },
+          {
+            id: 'R2_1_dwd_order_detail_di_20261129031244567gabcdef1_SQL_0_1_0_job_0', short: 'R2_1',
+            status: 'TERMINATED', totalWorkers: 12, runningWorkers: 0,
+            inputRecords: 1842300, outputRecords: 3261, inputBytes: 716038144, outputBytes: 1284096,
+            inputOps: ['StreamLineRead1'], outputOps: ['StreamLineWrite2'],
+            inputTables: ['sjj_sxmgsjjc_sjc.dwd_order_detail_di'],
+            startTime: '2026-11-29 03:12:47', endTime: '2026-11-29 03:12:51', durationMs: 4120, percent: 100,
+            workers: [0, 1, 2].map((i) => ({
+              id: `R2_1#${i}_0`, status: 'Terminated', type: 'Normal',
+              startTime: '2026-11-29 03:12:47', endTime: '2026-11-29 03:12:51', durationMs: 3800 + i * 90,
+              inputOps: ['StreamLineRead1'], inputRecords: 614100 - i * 1200, inputBytes: 238679381,
+              outputOps: ['StreamLineWrite2'], outputRecords: 1087, outputBytes: 428032,
+              tables: [], cluster: 'HybridOdpsCluster-A',
+            })),
+          },
+          {
+            id: 'M1_dwd_order_detail_di_20261129031244567gabcdef1_SQL_0_1_0_job_0', short: 'M1',
+            status: 'TERMINATED', totalWorkers: 6, runningWorkers: 0,
+            inputRecords: 1842300, outputRecords: 1842300, inputBytes: 4281043200, outputBytes: 716038144,
+            inputOps: ['TableScan1'], outputOps: ['StreamLineWrite1'],
+            inputTables: ['sjj_sxmgsjjc_sjc.dwd_order_detail_di'],
+            startTime: '2026-11-29 03:12:45', endTime: '2026-11-29 03:12:47', durationMs: 2140, percent: 100,
+            workers: [0, 1, 2, 3, 4, 5].map((i) => ({
+              id: `M1#${i}_0`, status: 'Terminated', type: 'Normal',
+              startTime: '2026-11-29 03:12:45', endTime: '2026-11-29 03:12:47', durationMs: 2000 + i * 20,
+              inputOps: ['TableScan1'], inputRecords: 307050, inputBytes: 713507200,
+              outputOps: ['StreamLineWrite1'], outputRecords: 307050, outputBytes: 119339690,
+              tables: ['sjj_sxmgsjjc_sjc.dwd_order_detail_di'], cluster: 'HybridOdpsCluster-A',
+            })),
+          },
         ],
     summary: instanceId === '20261129030512234gabcdef2'
       ? [
@@ -460,13 +537,20 @@ const app = {
         ].join('\n'),
     plan: '{\n  "stages": [\n    { "id": "M1_1", "type": "MAP", "workers": 6 },\n    { "id": "R2_1", "type": "REDUCE", "workers": 12 }\n  ]\n}',
     detail: '{\n  "taskname": "AnonymousSQLTask",\n  "type": "SQL",\n  "status": "SUCCESS",\n  "settings": { "odps.sql.mapper.split.size": "256" },\n  "cost": { "cpu": 12.4, "memoryGB": 3.1 }\n}',
-    lines: [
-      { time: '03:12:44', level: 'INFO', text: '提交 SQL 作业到项目 sjj_sxmgsjjc_sjc' },
-      { time: '03:12:45', level: 'INFO', text: 'Task AnonymousSQLTask (SQL) RUNNING' },
-      { time: '03:12:47', level: 'INFO', text: 'Stage M1_1 完成，输入 1,842,300 条' },
-      { time: '03:12:52', level: 'SUCCESS', text: 'Task AnonymousSQLTask (SQL) SUCCESS · 耗时 7.1s' },
-      { time: '03:12:52', level: 'SUCCESS', text: 'Instance 20261129031244567gabcdef1 执行完成' },
-    ],
+    lines: instanceId === '20261129030512234gabcdef2'
+      ? [
+          { time: '03:12:45', level: 'INFO', text: 'Task AnonymousSQLTask (SQL) RUNNING' },
+          { time: '03:12:52', level: 'ERROR', text: 'Task AnonymousSQLTask (SQL) FAILED · 耗时 7.1s' },
+          { time: '03:12:52', level: 'ERROR', text: 'ODPS-0130071:[1,15] Semantic analysis exception - column irscode cannot be resolved' },
+          { time: '03:12:52', level: 'WARN', text: 'Instance 20261129030512234gabcdef2 已终止，未产出结果集' },
+        ]
+      : [
+          { time: '03:12:44', level: 'INFO', text: '提交 SQL 作业到项目 sjj_sxmgsjjc_sjc' },
+          { time: '03:12:45', level: 'INFO', text: 'Task AnonymousSQLTask (SQL) RUNNING' },
+          { time: '03:12:47', level: 'INFO', text: 'Stage M1_1 完成，输入 1,842,300 条' },
+          { time: '03:12:52', level: 'SUCCESS', text: 'Task AnonymousSQLTask (SQL) SUCCESS · 耗时 7.1s' },
+          { time: '03:12:52', level: 'SUCCESS', text: 'Instance 20261129031244567gabcdef1 执行完成' },
+        ],
   }),
   GetLogviewURL: async () => 'https://logview.odps.aliyun.com/logview/?h=x',
   ListResources: async () => resources,

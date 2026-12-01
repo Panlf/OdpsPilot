@@ -26,7 +26,7 @@ import (
 )
 
 // Version 应用版本，打包时可用 -ldflags 覆盖。
-var Version = "0.2.0"
+var Version = "2.0.0"
 
 // App 是暴露给前端的门面，所有导出方法都会生成 TS 绑定。
 type App struct {
@@ -722,6 +722,17 @@ func (a *App) GetTable(connID, name string, force bool) (*model.TableDetail, err
 	}
 	a.meta.PutDetail(connID, d)
 	return d, nil
+}
+
+// GetTableGrants 查表的对外授权。做一次 SHOW GRANTS，比较慢，前端切到「权限」页才拉。
+func (a *App) GetTableGrants(connID, name string) (*model.TableGrants, error) {
+	src, err := a.pool.Get(connID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	return src.TableGrants(ctx, name)
 }
 
 // PreviewTable 预览表数据。

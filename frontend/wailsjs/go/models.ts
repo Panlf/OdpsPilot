@@ -68,6 +68,20 @@ export namespace main {
 	        this.exists = source["exists"];
 	    }
 	}
+	export class ImportConnectionsResult {
+	    imported: number;
+	    failed: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportConnectionsResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.imported = source["imported"];
+	        this.failed = source["failed"];
+	    }
+	}
 
 }
 
@@ -426,14 +440,62 @@ export namespace model {
 	        this.text = source["text"];
 	    }
 	}
+	export class WorkerInfo {
+	    id: string;
+	    status: string;
+	    type: string;
+	    startTime: string;
+	    endTime: string;
+	    durationMs: number;
+	    inputOps: string[];
+	    inputRecords: number;
+	    inputBytes: number;
+	    outputOps: string[];
+	    outputRecords: number;
+	    outputBytes: number;
+	    tables: string[];
+	    cluster: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WorkerInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.status = source["status"];
+	        this.type = source["type"];
+	        this.startTime = source["startTime"];
+	        this.endTime = source["endTime"];
+	        this.durationMs = source["durationMs"];
+	        this.inputOps = source["inputOps"];
+	        this.inputRecords = source["inputRecords"];
+	        this.inputBytes = source["inputBytes"];
+	        this.outputOps = source["outputOps"];
+	        this.outputRecords = source["outputRecords"];
+	        this.outputBytes = source["outputBytes"];
+	        this.tables = source["tables"];
+	        this.cluster = source["cluster"];
+	    }
+	}
 	export class StageInfo {
 	    id: string;
+	    short: string;
 	    status: string;
 	    totalWorkers: number;
 	    runningWorkers: number;
 	    inputRecords: number;
 	    outputRecords: number;
+	    inputBytes: number;
+	    outputBytes: number;
+	    inputOps: string[];
+	    outputOps: string[];
+	    inputTables: string[];
+	    startTime: string;
+	    endTime: string;
+	    durationMs: number;
 	    percent: number;
+	    workers?: WorkerInfo[];
 	
 	    static createFrom(source: any = {}) {
 	        return new StageInfo(source);
@@ -442,13 +504,41 @@ export namespace model {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.short = source["short"];
 	        this.status = source["status"];
 	        this.totalWorkers = source["totalWorkers"];
 	        this.runningWorkers = source["runningWorkers"];
 	        this.inputRecords = source["inputRecords"];
 	        this.outputRecords = source["outputRecords"];
+	        this.inputBytes = source["inputBytes"];
+	        this.outputBytes = source["outputBytes"];
+	        this.inputOps = source["inputOps"];
+	        this.outputOps = source["outputOps"];
+	        this.inputTables = source["inputTables"];
+	        this.startTime = source["startTime"];
+	        this.endTime = source["endTime"];
+	        this.durationMs = source["durationMs"];
 	        this.percent = source["percent"];
+	        this.workers = this.convertValues(source["workers"], WorkerInfo);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class TaskInfo {
 	    name: string;
@@ -824,6 +914,14 @@ export namespace model {
 	    partitioned: boolean;
 	    columns: ColumnInfo[];
 	    partitions: PartitionInfo[];
+	    project: string;
+	    created: string;
+	    lastDdl: string;
+	    lastAccess: string;
+	    fileNum: number;
+	    physicalSize: number;
+	    isView: boolean;
+	    viewText: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new TableDetail(source);
@@ -842,6 +940,70 @@ export namespace model {
 	        this.partitioned = source["partitioned"];
 	        this.columns = this.convertValues(source["columns"], ColumnInfo);
 	        this.partitions = this.convertValues(source["partitions"], PartitionInfo);
+	        this.project = source["project"];
+	        this.created = source["created"];
+	        this.lastDdl = source["lastDdl"];
+	        this.lastAccess = source["lastAccess"];
+	        this.fileNum = source["fileNum"];
+	        this.physicalSize = source["physicalSize"];
+	        this.isView = source["isView"];
+	        this.viewText = source["viewText"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TableGrant {
+	    principal: string;
+	    kind: string;
+	    name: string;
+	    source: string;
+	    privileges: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TableGrant(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.principal = source["principal"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.source = source["source"];
+	        this.privileges = source["privileges"];
+	    }
+	}
+	export class TableGrants {
+	    table: string;
+	    grants: TableGrant[];
+	    raw: string;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TableGrants(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.table = source["table"];
+	        this.grants = this.convertValues(source["grants"], TableGrant);
+	        this.raw = source["raw"];
+	        this.error = source["error"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -928,6 +1090,7 @@ export namespace model {
 		    return a;
 		}
 	}
+	
 
 }
 

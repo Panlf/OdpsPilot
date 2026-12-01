@@ -17,11 +17,29 @@ interface LoadedSet {
   truncated: boolean
 }
 
-const runId = ref('')
-const activeSet = ref(0)
-const loaded = reactive<Record<number, LoadedSet>>({})
-const loadingRows = ref(false)
-const showMessages = ref(false)
+// 一次执行 = 一个结果面板。新查询追加面板，不再覆盖上一次的结果，
+// 关闭哪一个由用户自己决定（后端 runs 管理器按 runId 保留结果，前端只管展示）。
+interface Panel {
+  id: string
+  no: number
+  connName: string
+  sqlText: string
+  createdAt: number
+  activeSet: number
+  showMessages: boolean
+  loading: boolean
+  loaded: Record<number, LoadedSet>
+}
+
+const MAX_PANELS = 10
+
+const panels = ref<Panel[]>([])
+const activePanelId = ref('')
+
+// 编号跟着现有面板走：取最大编号 +1，面板全关掉后重新从 #1 开始
+function nextPanelNo(): number {
+  return panels.value.reduce((max, p) => (p.no > max ? p.no : max), 0) + 1
+}
 const exportOpen = ref(false)
 const editorRef = ref<InstanceType<typeof SqlEditor> | null>(null)
 
@@ -46,10 +64,16 @@ const sql = computed({
   },
 })
 
-const run = computed<RunState | undefined>(() => (runId.value ? state.runs[runId.value] : undefined))
-const running = computed(() => run.value?.status === 'running')
+const activePanel = computed<Panel | undefined>(() => panels.value.find((p) => p.id === activePanelId.value))
+const run = computed<RunState | undefined>(() => (activePanel.value ? state.runs[activePanel.value.id] : undefined))
 const sets = computed(() => run.value?.resultSets ?? [])
-const currentSet = computed<LoadedSet | undefined>(() => loaded[activeSet.value])
+const activeSet = computed(() => activePanel.value?.activeSet ?? 0)
+const showMessages = computed(() => activePanel.value?.showMessages ?? false)
+const loadingRows = computed(() => activePanel.value?.loading ?? false)
+const currentSet = computed<LoadedSet | undefined>(() => activePanel.value?.loaded[activeSet.value])
+// 当前面板是否在跑 / 是否有任意面板在跑：前者决定「终止」按钮，后者决定能否再提交
+const activeRunning = computed(() => run.value?.status === 'running')
+const anyRunning = computed(() => panels.value.some((p) => state.runs[p.id]?.status === 'running'))
 const canRun = computed(() => Boolean(activeConn.value) && sql.value.trim().length > 0)
 
 const footStatus = computed(() => {
@@ -68,9 +92,31 @@ function sleep(ms: number) {
   })
 }
 
+// 面板标签上的 SQL 摘要：压成一行，太长就截断
+function sqlBrief(text: string): string {
+  const one = text.replace(/\s+/g, ' ').trim()
+  return one.length > 24 ? `${one.slice(0, 24)}…` : one
+}
+
+function clockOf(ts: number): string {
+  return new Date(ts).toTimeString().slice(0, 8)
+}
+
+// 状态点颜色：执行中闪烁，失败红、取消黄、完成绿
+function dotCls(p: Panel): string {
+  const s = state.runs[p.id]?.status
+  if (s === 'running') return 'run'
+  if (s === 'failed') return 'bad'
+  if (s === 'cancelled') return 'warn'
+  return 'ok'
+}
+
 // text / no 由编辑器的「单条执行」按钮或选中片段执行传入，缺省则跑整个编辑器
 async function startRun(text?: string, no?: number) {
-  if (running.value) return
+  if (anyRunning.value) {
+    toast('已有作业正在执行，等它结束或先终止再提交', 'warn')
+    return
+  }
   const conn = activeConn.value
   if (!conn) {
     toast('请先在连接管理中添加并选择连接', 'warn')
@@ -78,11 +124,19 @@ async function startRun(text?: string, no?: number) {
   }
   const stmt = (typeof text === 'string' && text.trim()) ? text.trim() : sql.value
   if (!stmt.trim()) return
+  // 先判上限再提交，避免后端已经跑起来却因界面满员拿不到结果
+  if (panels.value.length >= MAX_PANELS) {
+    toast(`结果面板最多保留 ${MAX_PANELS} 个，先关掉不用的再执行`, 'warn')
+    return
+  }
   const id = await api.runSQL(conn.id, stmt)
-  runId.value = id
-  activeSet.value = 0
-  showMessages.value = false
-  Object.keys(loaded).forEach((k) => delete loaded[Number(k)])
+  const panel: Panel = {
+    id, no: nextPanelNo(), connName: conn.name, sqlText: stmt, createdAt: Date.now(),
+    activeSet: 0, showMessages: false, loading: false, loaded: {},
+  }
+  panels.value.push(panel)
+  activePanelId.value = id
+  exportOpen.value = false
   state.runs[id] = {
     runId: id, connId: conn.id, connName: conn.name, project: conn.project, instanceId: '',
     sql: stmt, status: 'running', progress: 1, stage: '提交作业', message: '', startedAt: '',
@@ -94,13 +148,16 @@ async function startRun(text?: string, no?: number) {
 
 async function poll(id: string) {
   const deadline = Date.now() + 30 * 60 * 1000
-  while (!disposed && runId.value === id && Date.now() < deadline) {
+  while (!disposed && Date.now() < deadline) {
     await sleep(600)
+    // 面板被用户关掉后就不再轮询，避免把已删除的记录写回来
+    const panel = panels.value.find((p) => p.id === id)
+    if (!panel) return
     try {
       const st = await api.getRun(id)
       state.runs[id] = st
       if (st.status !== 'running') {
-        await loadSet(0)
+        if (activePanelId.value === id && st.resultSets.length > 0) await loadSet(panel, 0)
         return
       }
     } catch (e) {
@@ -110,15 +167,13 @@ async function poll(id: string) {
   }
 }
 
-async function loadSet(idx: number) {
-  const id = runId.value
-  if (!id) return
+async function loadSet(p: Panel, idx: number) {
   const limit = Math.min(state.settings.maxDisplayRows || 5000, 5000)
-  loadingRows.value = true
+  p.loading = true
   try {
-    const page = await api.getResultPage(id, idx, 0, limit)
-    const meta = run.value?.resultSets[idx]
-    loaded[idx] = {
+    const page = await api.getResultPage(p.id, idx, 0, limit)
+    const meta = state.runs[p.id]?.resultSets[idx]
+    p.loaded[idx] = {
       columns: page.columns,
       rows: page.rows,
       total: page.total,
@@ -127,24 +182,81 @@ async function loadSet(idx: number) {
   } catch (e) {
     toast(errText(e), 'err')
   } finally {
-    loadingRows.value = false
+    p.loading = false
+  }
+}
+
+// 切面板时按需加载：后台跑完但没被选中的面板，第一次点开才拉结果
+async function activate(id: string) {
+  if (activePanelId.value === id) return
+  activePanelId.value = id
+  exportOpen.value = false
+  const p = panels.value.find((x) => x.id === id)
+  if (!p) return
+  const st = state.runs[id]
+  if (st && st.status !== 'running' && st.resultSets.length > 0 && !p.loaded[0]) {
+    if (p.activeSet !== 0) p.activeSet = 0
+    await loadSet(p, 0)
   }
 }
 
 async function pickSet(idx: number) {
-  showMessages.value = false
-  activeSet.value = idx
-  if (!loaded[idx]) await loadSet(idx)
+  const p = activePanel.value
+  if (!p) return
+  p.showMessages = false
+  p.activeSet = idx
+  if (!p.loaded[idx]) await loadSet(p, idx)
 }
 
 function showMessageTab() {
-  showMessages.value = true
+  if (activePanel.value) activePanel.value.showMessages = true
+}
+
+// 关掉单个结果面板：还在跑的先把作业终止，再丢掉界面上的结果
+async function deletePanel(id: string) {
+  const idx = panels.value.findIndex((p) => p.id === id)
+  if (idx < 0) return
+  const st = state.runs[id]
+  if (st?.status === 'running') {
+    try {
+      await api.cancelRun(id)
+    } catch {
+      /* 作业可能刚好结束，忽略 */
+    }
+  }
+  panels.value.splice(idx, 1)
+  delete state.runs[id]
+  if (activePanelId.value === id) {
+    activePanelId.value = panels.value[Math.min(idx, panels.value.length - 1)]?.id ?? ''
+  }
+  if (panels.value.length === 0) exportOpen.value = false
+}
+
+async function clearPanels() {
+  if (!panels.value.length) return
+  const ids = panels.value.map((p) => p.id)
+  panels.value = []
+  activePanelId.value = ''
+  exportOpen.value = false
+  for (const id of ids) {
+    const st = state.runs[id]
+    if (st?.status === 'running') {
+      try {
+        await api.cancelRun(id)
+      } catch {
+        /* 作业可能刚好结束，忽略 */
+      }
+    }
+    delete state.runs[id]
+  }
+  toast('已清空结果面板', 'ok', 1600)
 }
 
 async function stopRun() {
-  if (!runId.value) return
+  const id = activePanel.value?.id
+  if (!id) return
   try {
-    await api.cancelRun(runId.value)
+    await api.cancelRun(id)
     toast('已请求终止作业', 'warn')
   } catch (e) {
     toast(errText(e), 'err')
@@ -213,12 +325,13 @@ async function doSave() {
 
 async function doExport(fmt: string) {
   exportOpen.value = false
-  if (!runId.value || !sets.value.length) {
+  const p = activePanel.value
+  if (!p || !sets.value.length) {
     toast('还没有可导出的结果集', 'warn')
     return
   }
   try {
-    const path = await api.exportResult(runId.value, activeSet.value, fmt)
+    const path = await api.exportResult(p.id, p.activeSet, fmt)
     toast(`已导出：${path}`, 'ok', 3600)
   } catch (e) {
     toast(errText(e), 'err')
@@ -293,22 +406,22 @@ onBeforeUnmount(() => {
           <button class="btn sm" @click="loadFromLibrary"><Icon name="folder" :size="14" />SQL 库</button>
           <button class="btn sm" @click="openSave"><Icon name="down" :size="14" />保存</button>
           <span class="kbd">F5</span>
+          <button v-if="activeRunning" class="btn stop sm" @click="stopRun"><Icon name="stop" :size="14" />终止</button>
           <button
-            v-if="!running"
+            v-else
             class="btn primary sm"
-            :disabled="!canRun"
-            title="执行整个编辑器（F5）；选中片段时只跑选中部分"
+            :disabled="!canRun || anyRunning"
+            :title="anyRunning ? '已有作业正在执行，等它结束或先终止' : '执行整个编辑器（F5）；选中片段时只跑选中部分'"
             @click="startRun()"
           >
             <Icon name="play" :size="14" />运行
           </button>
-          <button v-else class="btn stop sm" @click="stopRun"><Icon name="stop" :size="14" />终止</button>
         </div>
       </div>
       <SqlEditor
         ref="editorRef"
         v-model="sql"
-        :busy="running"
+        :busy="anyRunning"
         :placeholder="'在此输入 ODPS SQL，Ctrl+Enter 或 F5 执行；选中片段时只执行选中部分；多条语句时左侧的按钮可单条执行'"
         @run="startRun"
         @run-statement="startRun"
@@ -316,7 +429,28 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="result-card">
-      <div class="res-tabs">
+      <!-- 结果面板条：每次执行保留一格，新查询追加而不是覆盖 -->
+      <div v-if="panels.length" class="res-runs">
+        <div class="runs-scroll">
+          <div
+            v-for="p in panels"
+            :key="p.id"
+            class="run-chip"
+            :class="{ on: p.id === activePanelId }"
+            :title="`#${p.no} · ${p.connName}\n${p.sqlText}`"
+            @click="activate(p.id)"
+          >
+            <span class="dot" :class="dotCls(p)" />
+            <span class="no">#{{ p.no }}</span>
+            <span class="sql">{{ sqlBrief(p.sqlText) }}</span>
+            <span class="tm">{{ clockOf(p.createdAt) }}</span>
+            <span class="x" title="关闭这个结果" @click.stop="deletePanel(p.id)">×</span>
+          </div>
+        </div>
+        <button class="btn ghost sm" title="关闭全部结果面板" @click="clearPanels">清空</button>
+      </div>
+
+      <div v-if="panels.length" class="res-tabs">
         <div
           v-for="(s, i) in sets"
           :key="i"
@@ -331,7 +465,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="running" class="loading">
+      <div v-if="activeRunning" class="loading">
         <span class="spin" />
         <div>{{ run?.stage || '正在执行' }} · {{ run?.progress }}%</div>
         <div class="prog" style="width: 220px"><i :style="{ width: (run?.progress || 0) + '%' }" /></div>
@@ -350,6 +484,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="currentSet">
         <ResultTable
+          :key="`${activePanelId}:${activeSet}`"
           :columns="currentSet.columns"
           :rows="currentSet.rows"
           :total="currentSet.total"
@@ -364,7 +499,7 @@ onBeforeUnmount(() => {
       <div v-else class="empty" style="flex: 1">
         <div class="big">⌘</div>
         <div>{{ run ? '该语句没有返回结果集' : '运行 SQL 查看结果' }}</div>
-        <div class="faint" style="font-size: 11px">支持多结果集、列排序、结果筛选与四种格式导出</div>
+        <div class="faint" style="font-size: 11px">每次执行单独保留一个结果面板，可自行关闭；支持多结果集、列排序、结果筛选与四种格式导出</div>
       </div>
 
       <div class="res-foot">
@@ -414,7 +549,7 @@ onBeforeUnmount(() => {
       <div v-else class="empty" style="padding: 16px">没有发现问题</div>
       <template #footer>
         <button class="btn sm" @click="precheckOpen = false">关闭</button>
-        <button class="btn primary sm" :disabled="running" @click="runAnyway">仍要执行</button>
+        <button class="btn primary sm" :disabled="anyRunning" @click="runAnyway">仍要执行</button>
       </template>
     </Modal>
 

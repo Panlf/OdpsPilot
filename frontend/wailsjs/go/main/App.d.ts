@@ -64,7 +64,9 @@ export function GetSettings():Promise<model.Settings>;
 
 export function GetTable(arg1:string,arg2:string,arg3:boolean):Promise<model.TableDetail>;
 
-export function ImportConnections():Promise<number>;
+export function GetTableGrants(arg1:string,arg2:string):Promise<model.TableGrants>;
+
+export function ImportConnections():Promise<main.ImportConnectionsResult>;
 
 export function ImportSQLFile(arg1:string):Promise<model.SQLFile>;
 

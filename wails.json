@@ -9,5 +9,11 @@
   "author": {
     "name": "panlf",
     "email": "1805893180@qq.com"
+  },
+  "info": {
+    "companyName": "panlf",
+    "productName": "OdpsPilot",
+    "productVersion": "2.0.0",
+    "copyright": "Copyright © 2026 panlf"
   }
 }

@@ -4,10 +4,12 @@ import Icon from '../components/Icon.vue'
 import ImportModal from './ImportModal.vue'
 import { api, onEvent } from '../lib/api'
 import { activeConn, openInEditor, refreshFavorites, state } from '../lib/store'
-import { errText, fmtBytes, fmtCompact, fmtNumber, fmtTime, toast } from '../lib/util'
-import type { ResultPage, TableDetail, TableInfo } from '../types'
+import { copyText, errText, fmtBytes, fmtCompact, fmtNumber, fmtTime, toast } from '../lib/util'
+import type { ResultPage, TableDetail, TableGrants, TableInfo } from '../types'
 
 const PAGE = 200
+
+type Tab = 'fields' | 'preview' | 'partitions' | 'grants' | 'view'
 
 const allTables = ref<TableInfo[]>([])
 const keyword = ref('')
@@ -19,7 +21,9 @@ const detail = ref<TableDetail | null>(null)
 const detailLoading = ref(false)
 const preview = ref<ResultPage | null>(null)
 const previewLoading = ref(false)
-const tab = ref<'fields' | 'preview' | 'partitions'>('fields')
+const tab = ref<Tab>('fields')
+const grants = ref<TableGrants | null>(null)
+const grantsLoading = ref(false)
 const importOpen = ref(false)
 const visibleCount = ref(PAGE)
 const meta = ref({ fetchedAt: '', fromCache: false, ageSec: 0, total: 0, warning: '' })
@@ -55,13 +59,36 @@ const detailMeta = computed(() => {
   const d = detail.value
   if (!d) return ''
   const parts = [
-    `项目 ${activeConn.value?.project || ''}`,
+    `项目 ${d.project || activeConn.value?.project || ''}`,
+    d.type || '',
     d.lifecycle ? `生命周期 ${d.lifecycle} 天` : '无生命周期',
-    d.lastModified ? `上次更新 ${fmtTime(d.lastModified)}` : '',
-    d.rows ? `${fmtCompact(d.rows)} 行` : '',
   ]
   return parts.filter(Boolean).join(' · ')
 })
+
+// 表属性：文件数/字节数/时间这类信息以前一个都没有，统一放成网格
+const attrs = computed(() => {
+  const d = detail.value
+  if (!d) return []
+  return [
+    { k: '文件数', v: d.fileNum ? fmtNumber(d.fileNum) : '—', mono: true },
+    { k: '存储大小', v: d.size ? fmtBytes(d.size) : '0 B', mono: false },
+    { k: '物理存储', v: d.physicalSize ? fmtBytes(d.physicalSize) : '—', mono: false },
+    { k: '行数', v: fmtCompact(d.rows || 0), mono: false },
+    { k: '创建时间', v: fmtDay(d.created), mono: true },
+    { k: '更新时间', v: fmtDay(d.lastModified), mono: true },
+    { k: '最后 DDL', v: fmtDay(d.lastDdl), mono: true },
+    { k: 'Owner', v: d.owner || '—', mono: true },
+  ]
+})
+
+// 表属性的时间要看得到年份，fmtTime 只到分钟且省年份，这里单独处理
+function fmtDay(s: string): string {
+  if (!s) return '—'
+  return s.length >= 16 ? s.slice(0, 16) : s
+}
+
+const grantList = computed(() => grants.value?.grants || [])
 
 function ageText(sec: number): string {
   if (!sec || sec < 5) return '刚刚'
@@ -110,10 +137,13 @@ async function select(name: string) {
   selected.value = name
   detail.value = null
   preview.value = null
+  grants.value = null
   tab.value = 'fields'
   detailLoading.value = true
   try {
     detail.value = await api.getTable(conn.id, name, false)
+    // 视图的字段是从定义里推导的，直接落到「视图定义」比看字段更有用
+    if (detail.value?.isView) tab.value = 'view'
   } catch (e) {
     toast(errText(e), 'err')
   } finally {
@@ -128,12 +158,38 @@ async function reloadDetail() {
   detailLoading.value = true
   try {
     detail.value = await api.getTable(conn.id, selected.value, true)
+    if (detail.value?.isView && tab.value === 'partitions') tab.value = 'view'
     toast('表结构已更新', 'ok')
   } catch (e) {
     toast(errText(e), 'err')
   } finally {
     detailLoading.value = false
   }
+}
+
+// 权限要跑一次 SHOW GRANTS，比较慢，切到「权限」页才拉
+async function loadGrants() {
+  const conn = activeConn.value
+  if (!conn || !selected.value || grantsLoading.value) return
+  grantsLoading.value = true
+  try {
+    grants.value = await api.getTableGrants(conn.id, selected.value)
+  } catch (e) {
+    toast(errText(e), 'err')
+  } finally {
+    grantsLoading.value = false
+  }
+}
+
+async function copyGrant(principal: string) {
+  await copyText(principal)
+  toast('已复制授权主体', 'ok')
+}
+
+async function copyView() {
+  if (!detail.value?.viewText) return
+  await copyText(detail.value.viewText)
+  toast('已复制视图定义', 'ok')
 }
 
 async function loadPreview() {
@@ -149,9 +205,10 @@ async function loadPreview() {
   }
 }
 
-async function switchTab(next: 'fields' | 'preview' | 'partitions') {
+async function switchTab(next: Tab) {
   tab.value = next
   if (next === 'preview' && !preview.value) await loadPreview()
+  if (next === 'grants' && !grants.value) await loadGrants()
 }
 
 async function toggleStar(name: string) {
@@ -204,6 +261,7 @@ watch(
     selected.value = ''
     detail.value = null
     preview.value = null
+    grants.value = null
     allTables.value = []
     meta.value = { fetchedAt: '', fromCache: false, ageSec: 0, total: 0, warning: '' }
     void loadTables(false)
@@ -314,22 +372,34 @@ onBeforeUnmount(() => offRefreshed?.())
         <template v-else>
           <div class="detail-head">
             <h2>
-              <Icon name="table" :size="15" style="color: var(--purple)" />
+              <Icon :name="detail?.isView ? 'file' : 'table'" :size="15" style="color: var(--purple)" />
               <span>{{ selected }}</span>
-              <span v-if="detail?.partitioned" class="pill">分区表</span>
+              <span v-if="detail?.isView" class="pill">视图</span>
+              <span v-else-if="detail?.partitioned" class="pill">分区表</span>
             </h2>
             <div class="meta">{{ detailMeta || '读取中…' }}</div>
             <div v-if="detail?.comment" class="meta">注释：{{ detail.comment }}</div>
+          </div>
+
+          <div v-if="detail" class="tmeta">
+            <div v-for="a in attrs" :key="a.k" class="tmeta-cell">
+              <span class="k">{{ a.k }}</span>
+              <span class="v" :class="{ mono: a.mono }" :title="a.v">{{ a.v }}</span>
+            </div>
           </div>
 
           <div class="card-bar" style="height: 34px">
             <div class="tab" :class="{ on: tab === 'fields' }" @click="switchTab('fields')">
               字段（{{ columns.length }}）
             </div>
+            <div v-if="detail?.isView" class="tab" :class="{ on: tab === 'view' }" @click="switchTab('view')">
+              视图定义
+            </div>
             <div class="tab" :class="{ on: tab === 'preview' }" @click="switchTab('preview')">数据预览</div>
-            <div class="tab" :class="{ on: tab === 'partitions' }" @click="switchTab('partitions')">
+            <div v-if="!detail?.isView" class="tab" :class="{ on: tab === 'partitions' }" @click="switchTab('partitions')">
               分区（{{ partitions.length }}）
             </div>
+            <div class="tab" :class="{ on: tab === 'grants' }" @click="switchTab('grants')">权限</div>
             <div class="right">
               <button class="btn sm ghost" :disabled="detailLoading" @click="reloadDetail">
                 <Icon name="refresh" :size="13" />重新读取
@@ -360,6 +430,56 @@ onBeforeUnmount(() => offRefreshed?.())
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          <div v-else-if="tab === 'view'" class="table-wrap">
+            <div class="view-def-head">
+              <span>视图定义</span>
+              <button class="btn ghost sm" @click="copyView"><Icon name="copy" :size="13" />复制</button>
+            </div>
+            <pre class="view-pre">{{ detail?.viewText || '没有读到视图定义' }}</pre>
+          </div>
+
+          <div v-else-if="tab === 'grants'" class="table-wrap">
+            <div v-if="grantsLoading" class="loading"><span class="spin" />执行 SHOW GRANTS…</div>
+            <template v-else>
+              <div v-if="grants?.error" class="err-box" style="margin: 12px">
+                授权信息读取失败：{{ grants.error }}
+              </div>
+              <table v-else-if="grantList.length" class="grid">
+                <thead>
+                  <tr>
+                    <th>授权对象</th>
+                    <th style="width: 110px">类型</th>
+                    <th style="width: 96px">来源</th>
+                    <th>权限</th>
+                    <th style="width: 60px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="g in grantList" :key="g.principal + g.source">
+                    <td class="mono" :title="g.principal">{{ g.name || g.principal }}</td>
+                    <td><span class="pill">{{ g.kind }}</span></td>
+                    <td class="dim">{{ g.source }}</td>
+                    <td>
+                      <span v-for="p in g.privileges" :key="p" class="priv-tag">{{ p }}</span>
+                    </td>
+                    <td>
+                      <button class="btn ghost sm" title="复制授权主体" @click="copyGrant(g.principal)">
+                        <Icon name="copy" :size="13" />
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-else class="empty">
+                没有查到对外授权（只有 Owner 与项目内角色可见）
+              </div>
+              <details v-if="grants?.raw" class="raw-grants">
+                <summary>原始返回</summary>
+                <pre>{{ grants.raw }}</pre>
+              </details>
+            </template>
           </div>
 
           <div v-else-if="tab === 'preview'" class="table-wrap">
@@ -394,7 +514,10 @@ onBeforeUnmount(() => offRefreshed?.())
           </div>
 
           <div class="res-foot">
-            <span>行数 {{ fmtCompact(detail?.rows || 0) }} · 大小 {{ fmtBytes(detail?.size || 0) }}</span>
+            <span>
+              文件数 {{ detail?.fileNum ? fmtNumber(detail.fileNum) : '—' }} · 行数 {{ fmtCompact(detail?.rows || 0) }} · 大小
+              {{ fmtBytes(detail?.size || 0) }}
+            </span>
             <div class="right">
               <button class="btn ghost sm" @click="loadPreview">刷新预览</button>
             </div>

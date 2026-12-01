@@ -1,15 +1,26 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../lib/api'
 import { openInEditor, state, switchPage } from '../lib/store'
 import DropSelect from '../components/DropSelect.vue'
-import { askConfirm, errText, fmtDateGroup, fmtDuration, fmtTime, statusClass, statusText, summarize, toast } from '../lib/util'
+import { askConfirm, copyText, errText, fmtDateGroup, fmtDuration, fmtTime, statusClass, statusText, summarize, toast } from '../lib/util'
 import type { HistoryEntry } from '../types'
 
 const entries = ref<HistoryEntry[]>([])
 const loading = ref(false)
 const statusFilter = ref('')
+// 双击行展开该条的完整 SQL（摘要列宽度有限，正文常常看不全）
+const expanded = reactive<Record<string, boolean>>({})
+
+function toggleSql(id: string): void {
+  expanded[id] = !expanded[id]
+}
+
+async function copySql(sql: string): Promise<void> {
+  const ok = await copyText(sql)
+  toast(ok ? 'SQL 已复制' : '复制失败', ok ? 'ok' : 'err')
+}
 
 const statusOptions = [
   { value: '', label: '全部状态' },
@@ -110,7 +121,7 @@ onMounted(load)
               <thead>
                 <tr>
                   <th style="width: 110px">执行时间</th>
-                  <th>SQL 摘要</th>
+                  <th>SQL 摘要<span class="faint" style="font-weight: 400; margin-left: 6px">双击行看全文</span></th>
                   <th style="width: 84px">状态</th>
                   <th style="width: 92px">耗时</th>
                   <th style="width: 76px">结果</th>
@@ -118,21 +129,35 @@ onMounted(load)
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="e in g.items" :key="e.id">
-                  <td class="dim mono nowrap">{{ fmtTime(e.startedAt) }}</td>
-                  <td>
-                    <div class="mono" style="max-width: 620px; overflow: hidden; text-overflow: ellipsis">{{ e.summary }}</div>
-                    <div v-if="e.error" class="faint" style="font-size: 10.5px; max-width: 620px; overflow: hidden; text-overflow: ellipsis">{{ e.error }}</div>
-                  </td>
-                  <td><span class="st" :class="statusClass(e.status)">{{ statusText(e.status) }}</span></td>
-                  <td class="num">{{ fmtDuration(e.durationMs) }}</td>
-                  <td class="dim">{{ e.rowCount ? e.rowCount + ' 行' : '—' }}</td>
-                  <td>
-                    <button class="btn primary sm" @click="rerun(e)">重跑</button>
-                    <button class="btn ghost sm" title="查看日志" @click="showLog(e)"><Icon name="log" :size="13" /></button>
-                    <button class="btn ghost sm danger" title="删除记录" @click="removeOne(e)"><Icon name="trash" :size="13" /></button>
-                  </td>
-                </tr>
+                <template v-for="e in g.items" :key="e.id">
+                  <tr class="hist-row" :class="{ on: expanded[e.id] }" @dblclick="toggleSql(e.id)">
+                    <td class="dim mono nowrap">{{ fmtTime(e.startedAt) }}</td>
+                    <td>
+                      <div class="mono" style="max-width: 620px; overflow: hidden; text-overflow: ellipsis">{{ e.summary }}</div>
+                      <div v-if="e.error" class="faint" style="font-size: 10.5px; max-width: 620px; overflow: hidden; text-overflow: ellipsis">{{ e.error }}</div>
+                    </td>
+                    <td><span class="st" :class="statusClass(e.status)">{{ statusText(e.status) }}</span></td>
+                    <td class="num">{{ fmtDuration(e.durationMs) }}</td>
+                    <td class="dim">{{ e.rowCount ? e.rowCount + ' 行' : '—' }}</td>
+                    <td>
+                      <button class="btn primary sm" @click="rerun(e)">重跑</button>
+                      <button class="btn ghost sm" title="查看日志" @click="showLog(e)"><Icon name="log" :size="13" /></button>
+                      <button class="btn ghost sm danger" title="删除记录" @click="removeOne(e)"><Icon name="trash" :size="13" /></button>
+                    </td>
+                  </tr>
+                  <tr v-if="expanded[e.id]" class="sql-detail">
+                    <td colspan="6">
+                      <div class="sql-detail-head">
+                        <span class="faint">完整 SQL</span>
+                        <span class="faint">· {{ e.sql.split('\n').length }} 行</span>
+                        <span style="flex: 1" />
+                        <button class="btn sm ghost" @click="copySql(e.sql)"><Icon name="copy" :size="12" />复制</button>
+                        <button class="btn sm ghost" @click="rerun(e)"><Icon name="play" :size="12" />载入编辑器</button>
+                      </div>
+                      <pre class="log-pre sql-pre">{{ e.sql }}</pre>
+                    </td>
+                  </tr>
+                </template>
               </tbody>
             </table>
           </div>

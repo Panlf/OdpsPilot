@@ -122,6 +122,10 @@ export function GetTable(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetTable'](arg1, arg2, arg3);
 }
 
+export function GetTableGrants(arg1, arg2) {
+  return window['go']['main']['App']['GetTableGrants'](arg1, arg2);
+}
+
 export function ImportConnections() {
   return window['go']['main']['App']['ImportConnections']();
 }
