@@ -92,9 +92,11 @@ async function changeDir() {
     if (!picked) return
     const ok = await askConfirm({
       title: '切换数据保存位置',
-      text: `新目录：${picked}\n\n${
-        migrate.value ? '现有连接、SQL 库与密钥会复制到新目录。' : '新目录为空，需要重新添加连接。'
-      }\n切换后要重启应用才会生效。`,
+      text: `确认将数据目录切换到 ${picked}？`,
+      notes: [
+        migrate.value ? '现有连接、SQL 库与密钥会一并复制到新目录' : '新目录为空，需要重新添加连接',
+        '重启应用后生效',
+      ],
       okText: '切换',
       danger: false,
     })
@@ -117,7 +119,8 @@ async function changeDir() {
 async function resetDir() {
   const ok = await askConfirm({
     title: '恢复默认目录',
-    text: '将改回默认目录（原目录里的数据不会被删除），重启后生效。',
+    text: '确认恢复默认数据目录？',
+    notes: ['原目录中的数据不会被删除', '重启应用后生效'],
     okText: '恢复默认',
   })
   if (!ok) return
@@ -160,8 +163,9 @@ async function refreshCache() {
 async function clearCache() {
   const ok = await askConfirm({
     title: '清空元数据缓存',
-    text: '只删除本地的表结构缓存，不影响仓里的任何数据。下次打开表浏览会重新拉取。',
-    okText: '清空',
+    text: '确认清空表结构缓存？',
+    notes: ['仅清除本机的表结构缓存，不影响数据仓库中的任何数据', '下次打开表浏览时会重新拉取'],
+    okText: '清空缓存',
   })
   if (!ok) return
   try {

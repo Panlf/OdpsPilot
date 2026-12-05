@@ -77,7 +77,13 @@ async function submitFile() {
 }
 
 async function removeFile(f: SQLFile) {
-  if (!(await askConfirm({ title: '删除脚本', text: `确认删除 ${f.name}？\n该操作不可撤销。`, okText: '删除' }))) return
+  const ok = await askConfirm({
+    title: '删除脚本',
+    text: `确认删除脚本「${f.name}」？`,
+    notes: ['脚本将从 SQL 库中移除', '该操作不可撤销'],
+    okText: '删除脚本',
+  })
+  if (!ok) return
   try {
     await api.deleteSQLFile(f.id)
     await refreshSQLFiles()
@@ -114,7 +120,13 @@ async function importFile() {
 
 async function removeFolder() {
   if (!folder.value) return
-  if (!(await askConfirm({ title: '删除目录', text: `删除目录「${folder.value}」？\n目录内脚本会移到「未分类」。`, okText: '删除' }))) return
+  const ok = await askConfirm({
+    title: '删除目录',
+    text: `确认删除目录「${folder.value}」？`,
+    notes: ['目录内的脚本会移到「未分类」', '该操作不可撤销'],
+    okText: '删除目录',
+  })
+  if (!ok) return
   try {
     await api.deleteFolder(folder.value)
     folder.value = ''

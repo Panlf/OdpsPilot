@@ -50,3 +50,27 @@ type DataSource interface {
 type RowLimiter interface {
 	SetRowCap(n int)
 }
+
+// submitHookKey 是 ctx 上「作业已提交」回调的键。
+type submitHookKey struct{}
+
+// withSubmitHook 把「服务端确实受理了作业」的回调挂到 ctx 上。
+// 之所以用 ctx 传递而不是改 Execute 的签名：这个信号只有真正发请求的数据源
+// 才知道，Manager 又是先返回 runId、后异步执行的，没法自己判断。
+func withSubmitHook(ctx context.Context, fn func(instanceID string)) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, submitHookKey{}, fn)
+}
+
+// notifySubmitted 由数据源在拿到 instanceID 后调用。
+// 有 instanceID 说明请求已经到了服务端并被受理，这条连接是活的。
+func notifySubmitted(ctx context.Context, instanceID string) {
+	if instanceID == "" {
+		return
+	}
+	if fn, ok := ctx.Value(submitHookKey{}).(func(string)); ok && fn != nil {
+		fn(instanceID)
+	}
+}

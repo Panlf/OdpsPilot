@@ -60,11 +60,11 @@ func writeCSV(path string, cols []model.Column, rows [][]string) (int64, error) 
 	}
 	w := csv.NewWriter(f)
 	w.UseCRLF = true
-	if err := w.Write(headerOf(cols)); err != nil {
+	if err := w.Write(safeCSVRow(headerOf(cols))); err != nil {
 		return 0, err
 	}
 	for _, r := range rows {
-		if err := w.Write(fitRow(r, len(cols))); err != nil {
+		if err := w.Write(safeCSVRow(fitRow(r, len(cols)))); err != nil {
 			return 0, err
 		}
 	}
@@ -77,6 +77,36 @@ func writeCSV(path string, cols []model.Column, rows [][]string) (int64, error) 
 		return 0, err
 	}
 	return st.Size(), nil
+}
+
+// safeCSVRow 逐格做公式注入防护。
+func safeCSVRow(cells []string) []string {
+	out := make([]string, len(cells))
+	for i, v := range cells {
+		out[i] = safeCSVCell(v)
+	}
+	return out
+}
+
+// safeCSVCell 防 CSV 公式注入。
+// encoding/csv 只处理引号、逗号和换行，不防范以 = + - @ 开头的单元格：
+// 表里若存在 =cmd|'/c calc'!A1 这样的字符串，用户用 Excel 打开导出文件时
+// 会被当成公式执行（DDE / HYPERLINK 一类）。前缀一个单引号即可让它保持文本。
+// 空白开头的（如 " =1+1"）Excel 也会忽略前导空格后当公式，所以先判断首个非空白字符。
+func safeCSVCell(v string) string {
+	trimmed := strings.TrimLeft(v, " \t")
+	if trimmed == "" {
+		return v
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		// 负数不是注入，加引号反而会把数字变成文本，破坏求和排序
+		if isNumeric(trimmed) {
+			return v
+		}
+		return "'" + v
+	}
+	return v
 }
 
 func writeJSON(path string, cols []model.Column, rows [][]string) (int64, error) {

@@ -31,9 +31,37 @@ function isWordChar(c: string): boolean {
 
 const cache = new Map<string, string>()
 
+// 缓存按「字符预算」而不是条数淘汰：条数相同的情况下，40 条 20 万字符的 SQL
+// 能占几十 MB，几条小 SQL 却几乎不占。高亮结果通常比原文长 2~3 倍，
+// 6M 字符 ≈ 12MB 上下（UTF-16），对桌面端是可接受的上限。
+const CACHE_BUDGET = 6_000_000
+let cacheChars = 0
+
+function cachePut(sql: string, html: string) {
+  // Map 保持插入顺序：超预算时从最旧的开始淘汰，命中时会重新插入（近似 LRU）
+  cache.set(sql, html)
+  cacheChars += sql.length + html.length
+  while (cacheChars > CACHE_BUDGET && cache.size > 1) {
+    const oldest = cache.keys().next()
+    if (oldest.done) break
+    const v = cache.get(oldest.value)
+    cacheChars -= oldest.value.length + (v ? v.length : 0)
+    cache.delete(oldest.value)
+  }
+}
+
+function cacheGet(sql: string): string | undefined {
+  const hit = cache.get(sql)
+  if (hit === undefined) return undefined
+  // 命中后挪到队尾，别被当成最旧的淘汰掉
+  cache.delete(sql)
+  cache.set(sql, hit)
+  return hit
+}
+
 export function highlightSql(sql: string): string {
   if (sql.length > 200_000) return esc(sql)
-  const hit = cache.get(sql)
+  const hit = cacheGet(sql)
   if (hit !== undefined) return hit
 
   let out = ''
@@ -101,8 +129,7 @@ export function highlightSql(sql: string): string {
     i++
   }
 
-  if (cache.size > 40) cache.clear()
-  cache.set(sql, out)
+  cachePut(sql, out)
   return out
 }
 

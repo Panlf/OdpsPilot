@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../lib/api'
 import { activeConn, state, switchPage } from '../lib/store'
@@ -35,7 +35,13 @@ async function load(quiet = false) {
 }
 
 async function terminate(ins: InstanceInfo) {
-  if (!(await askConfirm({ title: '终止作业', text: `终止作业 ${ins.id}？\n已产出的临时数据会被丢弃。`, okText: '终止' }))) return
+  const ok = await askConfirm({
+    title: '终止作业',
+    text: `确认终止作业「${ins.id}」？`,
+    notes: ['作业实例将立即停止运行', '未完成阶段产生的临时数据会被清理', '该操作不可撤销'],
+    okText: '终止作业',
+  })
+  if (!ok) return
   try {
     await api.terminateInstance(ins.connId || activeConn.value?.id || '', ins.id)
     toast('已提交终止请求', 'warn')
@@ -61,6 +67,17 @@ onMounted(async () => {
   await load()
   restartTimer()
 })
+
+// 顶部切换数据仓：先清掉上一个仓的作业列表，再拉当前仓的
+watch(
+  () => state.activeConnId,
+  async () => {
+    instances.value = []
+    state.runningCount = 0
+    error.value = ''
+    await load()
+  },
+)
 
 onBeforeUnmount(() => {
   window.clearInterval(timer)

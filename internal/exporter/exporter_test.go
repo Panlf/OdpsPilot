@@ -94,3 +94,39 @@ func TestNumericPrecisionGuard(t *testing.T) {
 		}
 	}
 }
+
+// 以 = + - @ 开头的单元格必须加引号前缀，否则 Excel 打开导出文件会当公式执行。
+func TestCSVFormulaInjectionGuard(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "r.csv")
+	rows := [][]string{
+		{"=cmd|'/c calc'!A1", "1", "正常文本"},
+		{"@SUM(1+1)", "2", "  =1+1"}, // 前导空格也要防
+	}
+	if _, err := Write(out, "csv", testCols(), rows); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, bad := range []string{"\n=cmd", ",=cmd", "\n@SUM", ",@SUM", ",  =1+1"} {
+		if strings.Contains(text, bad) {
+			t.Fatalf("公式未转义，出现 %q：\n%s", bad, text)
+		}
+	}
+	if !strings.Contains(text, `'=cmd`) || !strings.Contains(text, `'@SUM`) || !strings.Contains(text, `'  =1+1`) {
+		t.Fatalf("公式前缀缺失：\n%s", text)
+	}
+}
+
+// 负数不是注入，不能被加上引号变成文本，否则导出的金额没法求和。
+func TestCSVKeepsNegativeNumbers(t *testing.T) {
+	if got := safeCSVCell("-1234.50"); got != "-1234.50" {
+		t.Fatalf("负数被改写: %q", got)
+	}
+	if got := safeCSVCell("-1+1"); got != "'-1+1" {
+		t.Fatalf("非数字的负号开头仍应防护: %q", got)
+	}
+}

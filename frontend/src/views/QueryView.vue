@@ -31,6 +31,8 @@ interface Panel {
   loaded: Record<number, LoadedSet>
 }
 
+// 界面同时保留的结果面板上限。后端 Manager 的 maxRuns 是 40，但它会按需裁剪，
+// 且关掉面板时前端会调 DropRun 立刻释放，所以这里的上限只约束「同时看几个结果」。
 const MAX_PANELS = 10
 
 const panels = ref<Panel[]>([])
@@ -71,10 +73,13 @@ const activeSet = computed(() => activePanel.value?.activeSet ?? 0)
 const showMessages = computed(() => activePanel.value?.showMessages ?? false)
 const loadingRows = computed(() => activePanel.value?.loading ?? false)
 const currentSet = computed<LoadedSet | undefined>(() => activePanel.value?.loaded[activeSet.value])
-// 当前面板是否在跑 / 是否有任意面板在跑：前者决定「终止」按钮，后者决定能否再提交
+// 当前面板是否在跑：只决定「终止」按钮显示与否
 const activeRunning = computed(() => run.value?.status === 'running')
-const anyRunning = computed(() => panels.value.some((p) => state.runs[p.id]?.status === 'running'))
+// 有任意面板在跑时，编辑器上方给一条轻提示，但不再阻止新作业提交
+const runningPanels = computed(() => panels.value.filter((p) => state.runs[p.id]?.status === 'running').length)
 const canRun = computed(() => Boolean(activeConn.value) && sql.value.trim().length > 0)
+// 正在提交（RunSQL 还没返回）：只防重复点击，不影响其他面板继续跑
+const submitting = ref(false)
 
 const footStatus = computed(() => {
   const r = run.value
@@ -92,14 +97,17 @@ function sleep(ms: number) {
   })
 }
 
-// 面板标签上的 SQL 摘要：压成一行，太长就截断
-function sqlBrief(text: string): string {
-  const one = text.replace(/\s+/g, ' ').trim()
-  return one.length > 24 ? `${one.slice(0, 24)}…` : one
-}
-
+// 面板时间：当天只显示时分秒，跨天的补上「月-日」，
+// 否则隔夜回看结果集时，两个 09:12:03 分不清是哪天跑的。
 function clockOf(ts: number): string {
-  return new Date(ts).toTimeString().slice(0, 8)
+  const d = new Date(ts)
+  const now = new Date()
+  const sameDay =
+    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  const hms = d.toTimeString().slice(0, 8)
+  if (sameDay) return hms
+  const md = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return `${md} ${hms.slice(0, 5)}`
 }
 
 // 状态点颜色：执行中闪烁，失败红、取消黄、完成绿
@@ -112,11 +120,9 @@ function dotCls(p: Panel): string {
 }
 
 // text / no 由编辑器的「单条执行」按钮或选中片段执行传入，缺省则跑整个编辑器
+// 允许并行：每提交一次就多一个独立面板，后端按 runId 各跑各的，互不影响
 async function startRun(text?: string, no?: number) {
-  if (anyRunning.value) {
-    toast('已有作业正在执行，等它结束或先终止再提交', 'warn')
-    return
-  }
+  if (submitting.value) return
   const conn = activeConn.value
   if (!conn) {
     toast('请先在连接管理中添加并选择连接', 'warn')
@@ -129,7 +135,16 @@ async function startRun(text?: string, no?: number) {
     toast(`结果面板最多保留 ${MAX_PANELS} 个，先关掉不用的再执行`, 'warn')
     return
   }
-  const id = await api.runSQL(conn.id, stmt)
+  submitting.value = true
+  let id = ''
+  try {
+    id = await api.runSQL(conn.id, stmt)
+  } catch (e) {
+    toast(errText(e), 'err')
+    return
+  } finally {
+    submitting.value = false
+  }
   const panel: Panel = {
     id, no: nextPanelNo(), connName: conn.name, sqlText: stmt, createdAt: Date.now(),
     activeSet: 0, showMessages: false, loading: false, loaded: {},
@@ -155,13 +170,23 @@ async function poll(id: string) {
     if (!panel) return
     try {
       const st = await api.getRun(id)
+      // 请求发出后用户可能刚好删掉了这个面板，这里再确认一次，别把记录写回来
+      if (!panels.value.some((p) => p.id === id)) return
       state.runs[id] = st
       if (st.status !== 'running') {
         if (activePanelId.value === id && st.resultSets.length > 0) await loadSet(panel, 0)
         return
       }
     } catch (e) {
-      toast(errText(e), 'err')
+      // 单个面板出错不打断其他面板的轮询，但要把原因说出来：
+      // 只把状态改成 failed，用户只会看到「执行失败」却不知道发生了什么。
+      const cur = state.runs[id]
+      const why = errText(e)
+      if (cur) {
+        cur.status = 'failed'
+        cur.error = why
+      }
+      toast(`读取执行状态失败：${why}`, 'err', 5000)
       return
     }
   }
@@ -212,43 +237,30 @@ function showMessageTab() {
   if (activePanel.value) activePanel.value.showMessages = true
 }
 
-// 关掉单个结果面板：还在跑的先把作业终止，再丢掉界面上的结果
-async function deletePanel(id: string) {
+// 关掉单个结果面板：先摘界面再通知后端丢弃，保证点一下就消失。
+// 之前是先 await cancelRun 再 splice，只要那次调用慢一点（正在跑的长作业、
+// 网络卡）按钮就像死了一样，这次把顺序反过来。
+function deletePanel(id: string) {
   const idx = panels.value.findIndex((p) => p.id === id)
   if (idx < 0) return
-  const st = state.runs[id]
-  if (st?.status === 'running') {
-    try {
-      await api.cancelRun(id)
-    } catch {
-      /* 作业可能刚好结束，忽略 */
-    }
-  }
   panels.value.splice(idx, 1)
   delete state.runs[id]
   if (activePanelId.value === id) {
     activePanelId.value = panels.value[Math.min(idx, panels.value.length - 1)]?.id ?? ''
   }
   if (panels.value.length === 0) exportOpen.value = false
+  // 后端丢弃这条执行记录：跑着的会先被取消，否则结果行会一直留在内存里
+  void api.dropRun(id).catch(() => undefined)
 }
 
-async function clearPanels() {
+function clearPanels() {
   if (!panels.value.length) return
   const ids = panels.value.map((p) => p.id)
+  for (const id of ids) delete state.runs[id]
   panels.value = []
   activePanelId.value = ''
   exportOpen.value = false
-  for (const id of ids) {
-    const st = state.runs[id]
-    if (st?.status === 'running') {
-      try {
-        await api.cancelRun(id)
-      } catch {
-        /* 作业可能刚好结束，忽略 */
-      }
-    }
-    delete state.runs[id]
-  }
+  for (const id of ids) void api.dropRun(id).catch(() => undefined)
   toast('已清空结果面板', 'ok', 1600)
 }
 
@@ -288,24 +300,24 @@ function runAnyway() {
 }
 
 function openSave() {
-  if (!activeTab.value) return
-  saveForm.name = activeTab.value.title.endsWith('.sql') ? activeTab.value.title : `${activeTab.value.title || '未命名查询'}.sql`
-  saveForm.folder = state.folders[0] || '未分类'
-  saveForm.desc = ''
+  const tab = activeTab.value
+  if (!tab) return
+  // 已经存过库里的，预填原来的文件名 / 目录 / 说明，避免「保存」变成把文件改名搬家
+  const meta = tab.fileId ? state.files.find((f) => f.id === tab.fileId) : undefined
+  saveForm.name = meta?.name || (tab.title.endsWith('.sql') ? tab.title : `${tab.title || '未命名查询'}.sql`)
+  saveForm.folder = meta?.folder || state.folders[0] || '未分类'
+  saveForm.desc = meta?.desc || ''
   saveOpen.value = true
 }
 
-async function doSave() {
-  if (!saveForm.name.trim()) {
-    toast('文件名不能为空', 'warn')
-    return
-  }
+// 真正落盘的动作，doSave（弹窗确认后）与 quickSave（Ctrl+S 快速保存）共用
+async function persistFile(payload: { id: string; name: string; folder: string; desc: string }) {
   try {
     const saved = await api.saveSQLFile({
-      id: activeTab.value?.fileId || '',
-      name: saveForm.name,
-      folder: saveForm.folder,
-      desc: saveForm.desc,
+      id: payload.id,
+      name: payload.name,
+      folder: payload.folder,
+      desc: payload.desc,
       content: sql.value,
       updatedAt: '',
       createdAt: '',
@@ -316,11 +328,58 @@ async function doSave() {
       activeTab.value.dirty = false
     }
     await refreshSQLFiles()
-    saveOpen.value = false
-    toast(`已保存：${saved.name}`, 'ok')
+    return saved
   } catch (e) {
     toast(errText(e), 'err')
+    return null
   }
+}
+
+async function doSave() {
+  if (!saveForm.name.trim()) {
+    toast('文件名不能为空', 'warn')
+    return
+  }
+  const saved = await persistFile({
+    id: activeTab.value?.fileId || '',
+    name: saveForm.name,
+    folder: saveForm.folder,
+    desc: saveForm.desc,
+  })
+  if (!saved) return
+  saveOpen.value = false
+  toast(`已保存：${saved.name}`, 'ok')
+}
+
+// Ctrl+S：保存过（tab 上挂着 fileId 且文件还在库里）就直接覆盖原文件，
+// 没保存过则打开「保存 SQL 到库」的弹窗让用户补文件名与目录。
+async function quickSave() {
+  if (saveOpen.value) return
+  const tab = activeTab.value
+  if (!tab) return
+  if (!tab.fileId) {
+    openSave()
+    return
+  }
+  const meta = state.files.find((f) => f.id === tab.fileId)
+  if (!meta) {
+    // 原文件已被删除，目录与说明没处可查，回到弹窗重新确认
+    openSave()
+    return
+  }
+  if (!tab.dirty) {
+    toast(`《${meta.name}》没有改动`, 'info', 1400)
+    return
+  }
+  const saved = await persistFile({ id: meta.id, name: meta.name, folder: meta.folder, desc: meta.desc })
+  if (saved) toast(`已保存：${saved.name}`, 'ok', 1600)
+}
+
+function onSaveKey(e: KeyboardEvent) {
+  if (state.page !== 'query') return
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
+  e.preventDefault()
+  void quickSave()
 }
 
 async function doExport(fmt: string) {
@@ -373,12 +432,15 @@ function loadFromLibrary() {
 
 onMounted(() => {
   document.addEventListener('click', onDocClick)
+  // Ctrl+S 挂在 document 上：焦点在编辑器、在结果表格、在页面任意处都能保存
+  document.addEventListener('keydown', onSaveKey)
   editorRef.value?.focus()
 })
 
 onBeforeUnmount(() => {
   disposed = true
   document.removeEventListener('click', onDocClick)
+  document.removeEventListener('keydown', onSaveKey)
 })
 
 </script>
@@ -404,25 +466,25 @@ onBeforeUnmount(() => {
           <button class="btn sm" @click="formatSql"><Icon name="wand" :size="14" />格式化</button>
           <button class="btn sm" @click="doPrecheck"><Icon name="shield" :size="14" />预检</button>
           <button class="btn sm" @click="loadFromLibrary"><Icon name="folder" :size="14" />SQL 库</button>
-          <button class="btn sm" @click="openSave"><Icon name="down" :size="14" />保存</button>
+          <button class="btn sm" title="保存到 SQL 库；Ctrl+S 快速保存（已保存过的直接覆盖原文件）" @click="openSave"><Icon name="down" :size="14" />保存</button>
           <span class="kbd">F5</span>
-          <button v-if="activeRunning" class="btn stop sm" @click="stopRun"><Icon name="stop" :size="14" />终止</button>
+          <button v-if="activeRunning" class="btn stop sm" title="终止当前面板的作业" @click="stopRun">
+            <Icon name="stop" :size="14" />终止
+          </button>
           <button
-            v-else
             class="btn primary sm"
-            :disabled="!canRun || anyRunning"
-            :title="anyRunning ? '已有作业正在执行，等它结束或先终止' : '执行整个编辑器（F5）；选中片段时只跑选中部分'"
+            :disabled="!canRun || submitting"
+            :title="'执行整个编辑器（F5）；选中片段时只跑选中部分。可同时运行多个作业，每次单独占用一个结果面板'"
             @click="startRun()"
           >
-            <Icon name="play" :size="14" />运行
+            <Icon name="play" :size="14" />{{ submitting ? '提交中…' : '运行' }}
           </button>
         </div>
       </div>
       <SqlEditor
         ref="editorRef"
         v-model="sql"
-        :busy="anyRunning"
-        :placeholder="'在此输入 ODPS SQL，Ctrl+Enter 或 F5 执行；选中片段时只执行选中部分；多条语句时左侧的按钮可单条执行'"
+        :placeholder="'在此输入 ODPS SQL，Ctrl+Enter 或 F5 执行；选中片段时只执行选中部分；多条语句时左侧的按钮可单条执行。支持同时运行多个作业，每次执行单独占一个结果面板'"
         @run="startRun"
         @run-statement="startRun"
       />
@@ -437,17 +499,19 @@ onBeforeUnmount(() => {
             :key="p.id"
             class="run-chip"
             :class="{ on: p.id === activePanelId }"
-            :title="`#${p.no} · ${p.connName}\n${p.sqlText}`"
+            :title="`#${p.no} · ${p.connName} · ${clockOf(p.createdAt)}\n\n${p.sqlText}`"
             @click="activate(p.id)"
           >
             <span class="dot" :class="dotCls(p)" />
             <span class="no">#{{ p.no }}</span>
-            <span class="sql">{{ sqlBrief(p.sqlText) }}</span>
             <span class="tm">{{ clockOf(p.createdAt) }}</span>
             <span class="x" title="关闭这个结果" @click.stop="deletePanel(p.id)">×</span>
           </div>
         </div>
-        <button class="btn ghost sm" title="关闭全部结果面板" @click="clearPanels">清空</button>
+        <span v-if="runningPanels" class="run-count" :title="`当前有 ${runningPanels} 个作业在执行`">
+          <span class="spin sm" />{{ runningPanels }} 个执行中
+        </span>
+        <button class="btn ghost sm" title="关闭全部结果面板（运行中的作业会被终止）" @click="clearPanels">清空</button>
       </div>
 
       <div v-if="panels.length" class="res-tabs">
@@ -549,7 +613,7 @@ onBeforeUnmount(() => {
       <div v-else class="empty" style="padding: 16px">没有发现问题</div>
       <template #footer>
         <button class="btn sm" @click="precheckOpen = false">关闭</button>
-        <button class="btn primary sm" :disabled="anyRunning" @click="runAnyway">仍要执行</button>
+        <button class="btn primary sm" @click="runAnyway">仍要执行</button>
       </template>
     </Modal>
 

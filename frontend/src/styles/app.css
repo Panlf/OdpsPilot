@@ -351,7 +351,7 @@ svg { display: block; }
 .runs-scroll::-webkit-scrollbar { height: 0; }
 .run-chip {
   flex: none; display: flex; align-items: center; gap: 6px; height: 24px;
-  padding: 0 6px 0 9px; max-width: 280px; border: 1px solid var(--border);
+  padding: 0 6px 0 9px; border: 1px solid var(--border);
   border-radius: 999px; background: var(--panel); color: var(--dim);
   font-size: 11.5px; cursor: pointer; user-select: none; transition: var(--t);
 }
@@ -364,10 +364,23 @@ svg { display: block; }
 .run-chip .dot.run { background: var(--warn); animation: pulse 1.1s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 .run-chip .no { font-family: var(--mono); font-size: 10.5px; opacity: .75; }
-.run-chip .sql { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
-.run-chip .tm { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-left: 2px; }
-.run-chip .x { color: var(--faint); font-size: 13px; line-height: 1; padding: 0 2px; margin-left: 1px; }
-.run-chip .x:hover { color: var(--bad); }
+/* 面板里只留编号和时间，SQL 全文放在 title（悬停可见），长度可控 */
+.run-chip .tm { font-family: var(--mono); font-size: 10.5px; color: var(--dim); letter-spacing: .2px; }
+/* 关闭按钮做成 18×18 的方块，点得准一点；原来只有 13px 字加 2px 内边距，
+   容易点偏落到 chip 上变成「切换面板」，看着就像按钮失灵 */
+.run-chip .x {
+  flex: none; width: 18px; height: 18px; margin-right: -2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; color: var(--faint); font-size: 14px; line-height: 1;
+  cursor: pointer; transition: var(--t);
+}
+.run-chip .x:hover { color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
+/* 结果面板条右侧的「N 个执行中」提示 */
+.run-count {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; margin-right: 4px;
+  font-size: 11px; color: var(--warn);
+}
+.spin.sm { width: 10px; height: 10px; border-width: 1.5px; }
 
 .res-tabs { height: 36px; flex: none; border-bottom: 1px solid var(--border); display: flex; align-items: stretch; padding: 0 8px; gap: 2px; }
 .res-tabs .tab { font-size: 11.5px; padding: 0 11px; }
@@ -394,6 +407,10 @@ table.grid tbody tr:hover td { background: var(--hover); }
 /* 斑马纹：落在 tr 上而不是 td，避免和 hover 的高亮争夺 td 背景 */
 table.grid tbody tr:nth-child(even) { background: color-mix(in srgb, var(--elev) 42%, transparent); }
 table.grid tbody td.num { font-family: var(--mono); color: var(--cyan); text-align: right; }
+/* 查询结果集（ResultTable）单独居中：只改这一张表，不影响执行历史 / 表浏览 / 日志里的表格 */
+table.grid.res-grid thead th,
+table.grid.res-grid tbody td { text-align: center; }
+table.grid.res-grid tbody td.num { font-variant-numeric: tabular-nums; text-align: center; }
 table.grid tbody td.null { color: var(--faint); font-style: italic; }
 .res-foot {
   height: 34px; flex: none; border-top: 1px solid var(--border); display: flex;
@@ -569,6 +586,47 @@ table.grid tbody td.null { color: var(--faint); font-style: italic; }
 
 /* 详情顶部的 SQL：给人读的，字号比日志正文略大 */
 .sql-pre { max-height: 220px; font-size: 11.5px; line-height: 1.75; color: var(--text); }
+
+/* 执行历史：筛选条 + 分页 */
+.hist-tools {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px; border-bottom: 1px solid var(--border);
+  background: var(--elev); font-size: 11.5px;
+}
+.hist-tools > .icon { color: var(--faint); }
+.hist-date {
+  width: 132px; padding: 4px 8px; font-family: var(--mono); font-size: 11px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--rs);
+  color: var(--text); outline: none; color-scheme: light;
+}
+[data-theme="dark"] .hist-date { color-scheme: dark; }
+.hist-date:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.hist-date::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }
+.hist-date::-webkit-calendar-picker-indicator:hover { opacity: .9; }
+.hchips { display: flex; align-items: center; gap: 2px; margin-left: 2px; }
+.hchip {
+  padding: 3px 8px; border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--dim); font-size: 11px; cursor: pointer;
+  font-family: inherit; transition: var(--t);
+}
+.hchip:hover { background: var(--hover); color: var(--text); }
+.hchip.on { background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 38%, transparent); color: var(--accent); }
+/* 分页条：执行历史与结果表共用 */
+.pager {
+  display: flex; align-items: center; gap: 6px; padding: 5px 10px;
+  border-top: 1px solid var(--border); background: var(--elev);
+  font-size: 11px; justify-content: center; flex: none;
+}
+.hist-count { font-size: 11px; white-space: nowrap; }
+.hist-search { position: relative; display: flex; align-items: center; }
+.hist-search .icon { position: absolute; left: 8px; color: var(--faint); pointer-events: none; }
+.hist-search .input { width: 230px; padding: 4px 24px 4px 26px; font-size: 11px; background: var(--panel); }
+.hist-clear {
+  position: absolute; right: 5px; display: flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border: 0; border-radius: 50%; background: transparent;
+  color: var(--faint); cursor: pointer; padding: 0;
+}
+.hist-clear:hover { background: var(--hover); color: var(--text); }
 
 /* 执行历史：双击行展开完整 SQL */
 .hist-row { cursor: default; }

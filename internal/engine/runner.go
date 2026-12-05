@@ -35,9 +35,13 @@ type Manager struct {
 	order []string
 	emit  EmitFunc
 	// OnDone 在一次执行结束时回调，用于落历史记录。
-	OnDone  func(model.RunState)
-	maxRuns int
-	maxRows atomic.Int64
+	OnDone func(model.RunState)
+	// OnSubmitted 在作业真正提交到服务端（拿到 instanceID）后回调。
+	// 连接状态的「已连接」只能由这里写：Start 只是起了个 goroutine，
+	// 那时候一个网络请求都还没发出去，据此标已连接就是谎报。
+	OnSubmitted func(connID, instanceID string)
+	maxRuns     int
+	maxRows     atomic.Int64
 }
 
 // NewManager 创建执行管理器。
@@ -68,6 +72,13 @@ func (m *Manager) Start(connID, connName, project string, src DataSource, sql st
 
 	runID := store.NewID("r")
 	ctx, cancel := context.WithCancel(context.Background())
+	// 先把回调取出来固化到这次执行里，避免执行中途 OnSubmitted 被替换后行为不一致
+	onSubmitted := m.OnSubmitted
+	ctx = withSubmitHook(ctx, func(instanceID string) {
+		if onSubmitted != nil {
+			onSubmitted(connID, instanceID)
+		}
+	})
 	run := &Run{
 		state: model.RunState{
 			RunID:      runID,
@@ -338,6 +349,28 @@ func (m *Manager) Cancel(runID string) error {
 		run.cancel()
 	}
 	return nil
+}
+
+// Drop 丢弃一条执行记录，界面关掉结果面板时调用。
+// 结果行可能几百 MB，关掉面板还留在内存里没有任何意义；跑着的先取消再丢，
+// 否则后台协程会往一个没人看的记录里继续拉数据。
+func (m *Manager) Drop(runID string) {
+	m.mu.Lock()
+	run, ok := m.runs[runID]
+	if ok {
+		delete(m.runs, runID)
+		for i, id := range m.order {
+			if id == runID {
+				m.order = append(m.order[:i], m.order[i+1:]...)
+				break
+			}
+		}
+	}
+	m.mu.Unlock()
+
+	if ok && run.cancel != nil {
+		run.cancel()
+	}
 }
 
 // Recent 返回最近的执行记录（按开始时间倒序）。

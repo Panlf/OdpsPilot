@@ -60,10 +60,10 @@ func (p *Pool) Get(connID string) (DataSource, error) {
 	p.sources[connID] = src
 	p.mu.Unlock()
 
-	// 断开后再次使用会自动重连，这里把状态改回「已连接」（只处理断开态，不动 error/unknown）
-	if rec.Status == "disconnected" {
-		p.st.SetConnectionStatus(rec.ID, "connected", "")
-	}
+	// 这里不改连接状态：建客户端只是本地动作，不代表网络通；
+	// 而且元数据定时刷新、运行中作业轮询这类后台调用也会走到这里，
+	// 之前在这里把 disconnected 改回 connected，用户明明断开了，过一会儿自己又变「已连接」。
+	// 状态只在用户显式动作成功后才更新（测试连接、提交查询）。
 	return src, nil
 }
 

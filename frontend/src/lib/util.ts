@@ -146,6 +146,8 @@ export async function copyText(text: string): Promise<boolean> {
 export interface ConfirmOptions {
   title?: string
   text: string
+  /** 影响范围说明，逐条列出，渲染成弹窗里的列表 */
+  notes?: string[]
   okText?: string
   cancelText?: string
   danger?: boolean
@@ -155,6 +157,7 @@ export const confirmState = reactive({
   open: false,
   title: '确认操作',
   text: '',
+  notes: [] as string[],
   okText: '确定',
   cancelText: '取消',
   danger: true,
@@ -168,6 +171,7 @@ export function askConfirm(opts: ConfirmOptions): Promise<boolean> {
   if (confirmResolver) confirmResolver(false)
   confirmState.title = opts.title || '确认操作'
   confirmState.text = opts.text
+  confirmState.notes = opts.notes || []
   confirmState.okText = opts.okText || '确定'
   confirmState.cancelText = opts.cancelText || '取消'
   confirmState.danger = opts.danger !== false

@@ -26,7 +26,7 @@ import (
 )
 
 // Version 应用版本，打包时可用 -ldflags 覆盖。
-var Version = "2.0.0"
+var Version = "2.1.0"
 
 // App 是暴露给前端的门面，所有导出方法都会生成 TS 绑定。
 type App struct {
@@ -72,6 +72,10 @@ func NewApp() (*App, error) {
 	a.pool = engine.NewPool(st)
 	a.runs = engine.NewManager(a.emit)
 	a.runs.OnDone = a.onRunDone
+	// 作业真正到达服务端（拿到 instanceID）后，才把这条连接纠正成「已连接」
+	a.runs.OnSubmitted = func(connID, instanceID string) {
+		a.st.SetConnectionStatus(connID, "connected", "")
+	}
 	a.runs.SetRowLimit(st.Settings().MaxDisplayRows)
 	return a, nil
 }
@@ -463,11 +467,22 @@ func (a *App) RunSQL(connID, sql string) (string, error) {
 	sql = sqlutil.EnsureSemicolon(sql)
 	// 没写 LIMIT 的查询按设置补一个，避免 SELECT * 直接拉回几十万行
 	stmt, autoLimit := sqlutil.ApplyLimit(sql, a.st.Settings().DefaultLimit)
-	return a.runs.Start(rec.ID, rec.Name, rec.Project, src, stmt, autoLimit)
+	runID, err := a.runs.Start(rec.ID, rec.Name, rec.Project, src, stmt, autoLimit)
+	if err != nil {
+		return "", err
+	}
+	// 连接状态不在这里改：Start 只是起了个 goroutine，一个网络请求都还没发出去，
+	// 此刻标「已连接」就是谎报（Endpoint 写错、AK 失效也照样显示已连接）。
+	// 真正的时机在 Manager.OnSubmitted —— 数据源拿到 instanceID 之后。
+	return runID, nil
 }
 
 // CancelRun 终止执行。
 func (a *App) CancelRun(runID string) error { return a.runs.Cancel(runID) }
+
+// DropRun 丢弃一次执行的内存记录（界面关掉结果面板时调用）。
+// 结果集可能占几百 MB，关掉面板就该释放；仍在跑的会先被取消。
+func (a *App) DropRun(runID string) { a.runs.Drop(runID) }
 
 // GetRun 查询执行状态。
 func (a *App) GetRun(runID string) (model.RunState, error) {
@@ -549,8 +564,8 @@ func (a *App) ExportResult(runID string, setIndex int, format string) (string, e
 // ListHistory 执行历史。
 func (a *App) ListHistory() []model.HistoryEntry { return nonNil(a.st.History()) }
 
-// ClearHistory 清空历史。
-func (a *App) ClearHistory() error { return a.st.ClearHistory() }
+// ClearHistory 清空历史。connID 为空表示清空全部，非空只清该连接的记录。
+func (a *App) ClearHistory(connID string) error { return a.st.ClearHistory(connID) }
 
 // DeleteHistory 删除单条历史。
 func (a *App) DeleteHistory(id string) error { return a.st.DeleteHistory(id) }

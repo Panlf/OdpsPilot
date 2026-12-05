@@ -320,6 +320,7 @@ func (m *mockSource) Execute(ctx context.Context, sql string, p Progress, log Lo
 	}
 
 	instanceID := time.Now().Format("20060102150405") + fmt.Sprintf("%03d", time.Now().Nanosecond()/1e6)
+	notifySubmitted(ctx, instanceID)
 	p("提交作业", 5, "提交到 mock")
 	log(model.LogLine{Level: "INFO", Text: "Submitting SQL job to project mock"})
 	if err := tick(ctx, 140*time.Millisecond); err != nil {

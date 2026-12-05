@@ -69,7 +69,13 @@ async function test(c: Connection) {
 }
 
 async function remove(c: Connection) {
-  if (!(await askConfirm({ title: '删除连接', text: `删除连接「${c.name}」？\n本地配置会被移除，服务端不受影响。`, okText: '删除' }))) return
+  const ok = await askConfirm({
+    title: '删除连接',
+    text: `确认删除「${c.name}」？`,
+    notes: ['本机保存的连接配置与 AccessKey 密文将被移除', 'MaxCompute 服务端与该数据仓库不受影响', '删除后需重新填写连接参数才能恢复使用'],
+    okText: '删除连接',
+  })
+  if (!ok) return
   try {
     await api.deleteConnection(c.id)
     await refreshConnections()
@@ -89,14 +95,17 @@ async function activate(c: Connection) {
 }
 
 async function disconnect(c: Connection) {
-  if (
-    !(await askConfirm({
-      title: '断开连接',
-      text: `断开「${c.name}」？\n会释放本地缓存的客户端与该连接的作业日志，服务端不受影响，下次使用会自动重连。`,
-      okText: '断开',
-    }))
-  )
-    return
+  const ok = await askConfirm({
+    title: '断开连接',
+    text: `确认断开「${c.name}」？`,
+    notes: [
+      '释放本机缓存的客户端与会话资源',
+      'MaxCompute 服务端与数据不受影响，需要时可在连接管理中重新连接',
+    ],
+    okText: '断开连接',
+    danger: false,
+  })
+  if (!ok) return
   try {
     await api.disconnectConnection(c.id)
     await refreshConnections()
@@ -106,10 +115,25 @@ async function disconnect(c: Connection) {
   }
 }
 
-async function exportCfg() {
+async function exportCfg(withSecrets: boolean) {
+  if (withSecrets) {
+    const ok = await askConfirm({
+      title: '导出含密钥的配置',
+      text: '导出文件会包含明文的 AccessKey，拿到该文件的人可以直接用这些凭证访问 MaxCompute。',
+      notes: [
+        '仅在换电脑迁移时使用',
+        '不要通过聊天工具、邮件或代码仓库传递',
+        '导入完成后请立即删除该文件',
+      ],
+      okText: '仍然导出',
+    })
+    if (!ok) return
+  }
   try {
-    const path = await api.exportConnections(false)
-    if (path) toast(`已导出到 ${path}（不含密钥）`, 'ok', 3600)
+    const path = await api.exportConnections(withSecrets)
+    if (path) {
+      toast(withSecrets ? `已导出到 ${path}（含明文密钥，用完请删除）` : `已导出到 ${path}（不含密钥）`, 'ok', withSecrets ? 6000 : 3600)
+    }
   } catch (e) {
     toast(errText(e), 'err')
   }
@@ -160,7 +184,10 @@ onMounted(async () => {
         <p>本地保存连接配置，AccessKey 加密落盘，支持一键测试连通性</p>
       </div>
       <span class="spacer" />
-      <button class="btn sm" @click="exportCfg"><Icon name="down" :size="14" />导出配置</button>
+      <button class="btn sm" @click="exportCfg(false)"><Icon name="down" :size="14" />导出配置</button>
+      <button class="btn ghost sm" title="含明文 AccessKey，仅用于本机迁移" @click="exportCfg(true)">
+        <Icon name="key" :size="13" />含密钥
+      </button>
       <button class="btn sm" @click="importCfg"><Icon name="up" :size="14" />导入配置</button>
       <button class="btn primary sm" @click="openNew"><Icon name="plus" :size="14" />新建连接</button>
     </div>
@@ -188,6 +215,7 @@ onMounted(async () => {
             {{ testingId === c.id ? '测试中…' : '测试连接' }}
           </button>
           <button v-if="c.status === 'connected'" class="btn sm" @click="disconnect(c)">断开</button>
+          <button v-else-if="c.status === 'disconnected'" class="btn sm" @click="test(c)">重新连接</button>
           <button v-if="c.id !== state.activeConnId" class="btn sm" @click="activate(c)">设为当前</button>
           <button class="btn sm" @click="openEdit(c)"><Icon name="edit" :size="13" />编辑</button>
           <button class="btn sm danger" @click="remove(c)"><Icon name="trash" :size="13" /></button>

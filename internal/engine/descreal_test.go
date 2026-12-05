@@ -95,10 +95,10 @@ func TestReshapeDescRealSample(t *testing.T) {
 		byName[r[0]] = r
 	}
 	cases := map[string]string{
-		"projid":      "申报号",
-		"accept_time": "受理时间: 时间格式 yyyy-mm-dd hh24:mi:ss",
+		"projid":       "申报号",
+		"accept_time":  "受理时间: 时间格式 yyyy-mm-dd hh24:mi:ss",
 		"promisevalue": "承诺期限",
-		"dsc_dw_rksj": "数据入库时间",
+		"dsc_dw_rksj":  "数据入库时间",
 	}
 	for name, want := range cases {
 		r, ok := byName[name]

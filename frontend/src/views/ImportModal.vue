@@ -180,8 +180,9 @@ async function start() {
     const ok = await askConfirm({
       title: '覆盖写入',
       text: partitioned.value
-        ? `将清空分区 ${form.partition.trim()} 的现有数据后写入，确认继续？`
-        : `将清空表 ${props.detail.name} 的现有数据后写入，确认继续？`,
+        ? `确认覆盖分区 ${form.partition.trim()} 的现有数据？`
+        : `确认覆盖表 ${props.detail.name} 的现有数据？`,
+      notes: [partitioned.value ? '写入前会先清空该分区的现有数据' : '写入前会先清空该表的现有数据', '该操作不可恢复'],
       okText: '覆盖导入',
     })
     if (!ok) return

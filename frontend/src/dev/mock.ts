@@ -344,6 +344,7 @@ const app = {
     const r = runStates.get(runId)
     if (r && r.status === 'running') { r.status = 'cancelled'; r.error = '用户取消' }
   },
+  DropRun: async (runId: string) => { runStates.delete(runId) },
   GetRun: async (runId: string) => runStates.get(runId) ?? makeRun('', 'c1'),
   GetResultPage: async (runId: string, setIndex: number, offset: number, limit: number) => page(runId, setIndex, offset, limit),
   GetRunLogs: async (): Promise<LogLine[]> => [
@@ -364,7 +365,10 @@ const app = {
   }),
   ExportResult: async () => 'C:\\Temp\\odps-result-20261129.csv',
   ListHistory: async () => history,
-  ClearHistory: async () => { history.length = 0 },
+  ClearHistory: async (connId: string) => {
+    if (!connId) { history.length = 0; return }
+    for (let i = history.length - 1; i >= 0; i--) if (history[i].connId === connId) history.splice(i, 1)
+  },
   DeleteHistory: async (id: string) => {
     const i = history.findIndex((h) => h.id === id)
     if (i >= 0) history.splice(i, 1)
@@ -372,9 +376,16 @@ const app = {
   ListSQLFiles: async () => sqlFiles,
   ListFolders: async () => ['质量巡检', '数据开放'],
   SaveSQLFile: async (f: SQLFile) => {
+    // 与后端一致：新建时补 id 与 .sql 后缀，前端拿到的必须是最终落盘的那份
+    const name = f.name.trim().toLowerCase().endsWith('.sql') ? f.name : f.name + '.sql'
     const i = sqlFiles.findIndex((x) => x.id === f.id)
-    if (i >= 0) { sqlFiles[i] = f } else { sqlFiles.push({ ...f, id: 'f' + (sqlFiles.length + 1) }) }
-    return f
+    if (i >= 0) {
+      sqlFiles[i] = { ...f, name }
+      return sqlFiles[i]
+    }
+    const item: SQLFile = { ...f, id: f.id || 'f' + (sqlFiles.length + 1), name }
+    sqlFiles.push(item)
+    return item
   },
   DeleteSQLFile: async (id: string) => {
     const i = sqlFiles.findIndex((x) => x.id === id)

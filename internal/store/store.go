@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -80,7 +81,34 @@ func Open(dir string) (*Store, error) {
 		return nil, fmt.Errorf("读取配置失败: %w", err)
 	}
 	s.pruneHistory()
+	if n := s.resetLiveStatus(); n > 0 {
+		// 内存改完还要落盘：否则 config.json 里留着 connected，
+		// 导出配置、手工看文件都还是旧状态，下次启动又要再重置一遍。
+		if err := s.persist(); err != nil {
+			log.Printf("[store] 重置连接状态后写盘失败: %v", err)
+		}
+	}
 	return s, nil
+}
+
+// resetLiveStatus 清掉「已连接」这个实时状态。
+// status 里的 connected 表示本次进程里有活的客户端并且确实通过信；进程刚启动时
+// 一个客户端都没有，上次退出前存的 connected 已经不成立，继续显示「已连接」就是谎报。
+// 所以启动时统一退回 unknown（未测试）。disconnected 保留 —— 那是用户主动断开的，
+// 重启后同样没有客户端，状态和事实一致；error 也保留，它带 lastTestedAt 可追溯。
+// 返回被重置的条数，调用方据此决定要不要落盘。
+func (s *Store) resetLiveStatus() int {
+	reset := 0
+	for i := range s.data.Connections {
+		if s.data.Connections[i].Status == "connected" {
+			s.data.Connections[i].Status = "unknown"
+			reset++
+		}
+	}
+	if reset > 0 {
+		log.Printf("[store] 启动时把 %d 条连接的「已连接」重置为未测试", reset)
+	}
+	return reset
 }
 
 // Dir 返回数据目录。
@@ -287,6 +315,8 @@ func (s *Store) UpsertConnection(in model.ConnectionInput) (Record, error) {
 		rec.Status = old.Status
 		rec.LastTested = old.LastTested
 		rec.LastError = old.LastError
+		// stale 表示这次编辑动过连通性相关的字段，旧的测试结论一律作废
+		stale := false
 		// 未填新密钥时沿用旧密文
 		if strings.TrimSpace(in.AccessKey) == "" {
 			rec.AccessKey = old.AccessKey
@@ -296,7 +326,20 @@ func (s *Store) UpsertConnection(in model.ConnectionInput) (Record, error) {
 				return Record{}, err
 			}
 			rec.AccessKey = enc
+			stale = true
+		}
+		// 连接参数改过（项目 / Endpoint / 隧道 / AccessId），之前的连通性结论就不算数了，
+		// 否则改完配置还挂着「已连接」，等下一次真实失败才发现。
+		if rec.Project != old.Project || rec.Endpoint != old.Endpoint ||
+			rec.TunnelHost != old.TunnelHost || rec.AccessID != old.AccessID ||
+			rec.Mock != old.Mock {
+			stale = true
+		}
+		// 换密钥和改参数一样，都要把状态、最后测试时间、错误一起清掉。
+		// 只清状态不清时间会留下「未测试」配一个旧时间的自相矛盾卡片。
+		if stale {
 			rec.Status = "unknown"
+			rec.LastTested = ""
 			rec.LastError = ""
 		}
 		s.data.Connections[idx] = rec
@@ -527,11 +570,22 @@ func (s *Store) AddHistory(e model.HistoryEntry) {
 	s.persistLater()
 }
 
-// ClearHistory 清空历史。
-func (s *Store) ClearHistory() error {
+// ClearHistory 清空历史。connID 非空时只清该连接的记录，
+// 界面按当前数据仓展示时「清空」也应只作用于该仓，不能顺手把别的仓一起抹掉。
+func (s *Store) ClearHistory(connID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.data.History = []model.HistoryEntry{}
+	if connID == "" {
+		s.data.History = []model.HistoryEntry{}
+	} else {
+		out := s.data.History[:0]
+		for _, h := range s.data.History {
+			if h.ConnID != connID {
+				out = append(out, h)
+			}
+		}
+		s.data.History = out
+	}
 	return s.persist()
 }
 

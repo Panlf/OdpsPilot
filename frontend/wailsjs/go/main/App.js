@@ -30,8 +30,8 @@ export function ChooseImportFile() {
   return window['go']['main']['App']['ChooseImportFile']();
 }
 
-export function ClearHistory() {
-  return window['go']['main']['App']['ClearHistory']();
+export function ClearHistory(arg1) {
+  return window['go']['main']['App']['ClearHistory'](arg1);
 }
 
 export function ClearMetaCache() {
@@ -68,6 +68,10 @@ export function DeleteSQLFile(arg1) {
 
 export function DisconnectConnection(arg1) {
   return window['go']['main']['App']['DisconnectConnection'](arg1);
+}
+
+export function DropRun(arg1) {
+  return window['go']['main']['App']['DropRun'](arg1);
 }
 
 export function ExportConnections(arg1) {

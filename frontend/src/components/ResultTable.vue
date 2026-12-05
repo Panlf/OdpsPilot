@@ -118,7 +118,7 @@ defineExpose({ filter, sortIdx, sortDir })
       <span v-if="truncated" class="pill" style="color: var(--warn)">结果已截断</span>
     </div>
     <div class="table-wrap">
-      <table v-if="columns.length" class="grid">
+      <table v-if="columns.length" class="grid res-grid">
         <thead>
           <tr>
             <th

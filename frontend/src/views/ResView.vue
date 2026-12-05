@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../lib/api'
-import { activeConn } from '../lib/store'
+import { activeConn, state } from '../lib/store'
 import { askConfirm, errText, fmtBytes, fmtTime, toast } from '../lib/util'
 import type { FunctionInfo, ResourceInfo } from '../types'
 
@@ -35,7 +35,13 @@ async function load() {
 async function removeResource(r: ResourceInfo) {
   const conn = activeConn.value
   if (!conn) return
-  if (!(await askConfirm({ title: '删除资源', text: `删除资源 ${r.name}？\n依赖它的 UDF 会失效。`, okText: '删除' }))) return
+  const ok = await askConfirm({
+    title: '删除资源',
+    text: `确认删除资源「${r.name}」？`,
+    notes: ['依赖该资源的 UDF 将无法正常调用', '该操作不可撤销'],
+    okText: '删除资源',
+  })
+  if (!ok) return
   try {
     await api.deleteResource(conn.id, r.name)
     await load()
@@ -52,6 +58,18 @@ function typeColor(type: string): string {
 }
 
 onMounted(load)
+
+// 顶部切换数据仓：资源和 UDF 都挂在仓上，切仓后必须清掉旧的再拉新的，
+// 否则会把上一个仓的资源名、UDF 列表留在页面上
+watch(
+  () => state.activeConnId,
+  async () => {
+    resources.value = []
+    functions.value = []
+    error.value = ''
+    await load()
+  },
+)
 </script>
 
 <template>

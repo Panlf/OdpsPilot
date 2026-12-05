@@ -21,6 +21,7 @@ interface WailsApp {
   ImportConnections(): Promise<ImportConnectionsResult>
   RunSQL(connId: string, sql: string): Promise<string>
   CancelRun(runId: string): Promise<void>
+  DropRun(runId: string): Promise<void>
   GetRun(runId: string): Promise<RunState>
   GetResultPage(runId: string, setIndex: number, offset: number, limit: number): Promise<ResultPage>
   GetRunLogs(runId: string): Promise<LogLine[]>
@@ -29,7 +30,7 @@ interface WailsApp {
   PrecheckSQL(sql: string): Promise<PrecheckResult>
   ExportResult(runId: string, setIndex: number, format: string): Promise<string>
   ListHistory(): Promise<HistoryEntry[]>
-  ClearHistory(): Promise<void>
+  ClearHistory(connId: string): Promise<void>
   DeleteHistory(id: string): Promise<void>
   ListSQLFiles(): Promise<SQLFile[]>
   ListFolders(): Promise<string[]>
@@ -108,6 +109,7 @@ export const api = {
 
   runSQL: (connId: string, sql: string) => call('RunSQL', connId, sql) as Promise<string>,
   cancelRun: (runId: string) => call('CancelRun', runId) as Promise<void>,
+  dropRun: (runId: string) => call('DropRun', runId) as Promise<void>,
   getRun: (runId: string) => call('GetRun', runId) as Promise<RunState>,
   getResultPage: (runId: string, setIndex: number, offset: number, limit: number) =>
     call('GetResultPage', runId, setIndex, offset, limit) as Promise<ResultPage>,
@@ -120,7 +122,7 @@ export const api = {
     call('ExportResult', runId, setIndex, format) as Promise<string>,
 
   listHistory: () => list(call('ListHistory') as Promise<HistoryEntry[]>),
-  clearHistory: () => call('ClearHistory') as Promise<void>,
+  clearHistory: (connId = '') => call('ClearHistory', connId) as Promise<void>,
   deleteHistory: (id: string) => call('DeleteHistory', id) as Promise<void>,
 
   listSQLFiles: () => list(call('ListSQLFiles') as Promise<SQLFile[]>),

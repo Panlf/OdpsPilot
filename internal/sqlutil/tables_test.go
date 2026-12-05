@@ -10,7 +10,7 @@ func TestTables(t *testing.T) {
 		"select * from `db`.`tbl`":                                {"db.tbl"},
 		"select * from t1, t2 where t1.id = t2.id":                {"t1", "t2"},
 		"select * from (select 1 from inner_t) x":                 {"inner_t"},
-		"-- 注释\nselect * from t3":                                {"t3"},
+		"-- 注释\nselect * from t3":                                 {"t3"},
 		"select * from t3 union all select * from t4":             {"t3", "t4"},
 		"insert into t5 select * from t6":                         {"t6"},
 		"select from_unixtime(a) from t7":                         {"t7"},

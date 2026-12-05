@@ -169,4 +169,65 @@ func TestSnapshotImmutable(t *testing.T) {
 	}
 }
 
+// 连接状态只能由「真的拿到 instanceID」触发，不能被 Start 立刻当成已提交。
+func TestManagerOnSubmittedFiresAfterInstance(t *testing.T) {
+	m := NewManager(func(string, any) {})
+	src := NewMockSource("c1", "mock")
+	defer src.Close()
+
+	got := make(chan string, 1)
+	var connID string
+	m.OnSubmitted = func(cid, instanceID string) {
+		connID = cid
+		select {
+		case got <- instanceID:
+		default:
+		}
+	}
+
+	id, err := m.Start("c1", "mock", "proj", src, "SELECT 1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, m, id)
+
+	select {
+	case iid := <-got:
+		if iid == "" {
+			t.Fatal("instanceID 为空")
+		}
+		if connID != "c1" {
+			t.Fatalf("连接 id 传错: %s", connID)
+		}
+	default:
+		// 回调在 execute 协程里同步触发，waitDone 之后必然已经发生
+		t.Fatal("提交成功后未回调 OnSubmitted，连接状态不会被纠正")
+	}
+}
+
+// 关掉结果面板要真的释放内存，不能只是从界面摘掉。
+func TestManagerDropRemovesRun(t *testing.T) {
+	m := NewManager(func(string, any) {})
+	src := NewMockSource("c1", "mock")
+	defer src.Close()
+
+	id, err := m.Start("c1", "mock", "proj", src, "SELECT 1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, m, id)
+	if _, ok := m.Get(id); !ok {
+		t.Fatal("执行记录应存在")
+	}
+	m.Drop(id)
+	if _, ok := m.Get(id); ok {
+		t.Fatal("Drop 后记录仍在")
+	}
+	if _, err := m.Page(id, 0, 0, 10); err == nil {
+		t.Fatal("Drop 后仍能分页读取")
+	}
+	// 重复 Drop 不应 panic（界面可能连点）
+	m.Drop(id)
+}
+
 var _ = context.Background

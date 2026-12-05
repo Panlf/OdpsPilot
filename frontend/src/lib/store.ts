@@ -168,6 +168,9 @@ export async function switchConnection(id: string): Promise<void> {
     await api.activateConnection(id)
     state.activeConnId = id
     state.settings.activeConnId = id
+    // 侧边栏的「运行中」徽标是上一个仓的数字，切仓后先清零，
+    // 等运行中作业页下一次轮询再填当前仓的真实数量
+    state.runningCount = 0
   } catch (e) {
     throw new Error(errText(e))
   }

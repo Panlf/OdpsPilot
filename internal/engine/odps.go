@@ -145,6 +145,10 @@ func (s *odpsSource) Execute(ctx context.Context, sql string, p Progress, log Lo
 	s.trimLocked()
 	s.mu.Unlock()
 
+	// 拿到 instanceID 才算真的通到了服务端，这时才有资格把连接标成「已连接」。
+	// 后面即使 SQL 语法错、作业跑失败，连接本身也是好的。
+	notifySubmitted(ctx, instanceID)
+
 	// 过程日志同时存一份到实例上，之后在「作业日志」页还能看到提交/排队/完成这几步
 	log = s.captureLog(instanceID, log)
 

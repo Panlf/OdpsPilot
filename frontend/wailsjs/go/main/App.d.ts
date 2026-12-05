@@ -18,7 +18,7 @@ export function ChooseDataDir():Promise<string>;
 
 export function ChooseImportFile():Promise<model.ImportPreview>;
 
-export function ClearHistory():Promise<void>;
+export function ClearHistory(arg1:string):Promise<void>;
 
 export function ClearMetaCache():Promise<void>;
 
@@ -37,6 +37,8 @@ export function DeleteResource(arg1:string,arg2:string):Promise<void>;
 export function DeleteSQLFile(arg1:string):Promise<void>;
 
 export function DisconnectConnection(arg1:string):Promise<model.Connection>;
+
+export function DropRun(arg1:string):Promise<void>;
 
 export function ExportConnections(arg1:boolean):Promise<string>;
 
