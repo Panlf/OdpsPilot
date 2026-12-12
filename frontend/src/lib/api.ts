@@ -70,6 +70,7 @@ interface WailsApp {
   SaveSettings(settings: Settings): Promise<void>
   Minimise(): void
   ToggleMaximise(): void
+  IsMaximised(): Promise<boolean>
   CloseApp(): void
   OpenExternal(url: string): Promise<void>
 }
@@ -179,6 +180,7 @@ export const api = {
   saveSettings: (settings: Settings) => call('SaveSettings', settings) as Promise<void>,
   minimise: () => call('Minimise'),
   toggleMaximise: () => call('ToggleMaximise'),
+  isMaximised: () => call('IsMaximised') as Promise<boolean>,
   closeApp: () => call('CloseApp'),
   openExternal: (url: string) => call('OpenExternal', url) as Promise<void>,
 }

@@ -191,6 +191,9 @@ func (a *App) Minimise() { wailsRuntime.WindowMinimise(a.ctx) }
 // ToggleMaximise 最大化 / 还原。
 func (a *App) ToggleMaximise() { wailsRuntime.WindowToggleMaximise(a.ctx) }
 
+// IsMaximised 返回窗口当前是否处于最大化，标题栏据此切换「最大化 / 还原」图标。
+func (a *App) IsMaximised() bool { return wailsRuntime.WindowIsMaximised(a.ctx) }
+
 // CloseApp 退出应用。
 func (a *App) CloseApp() { wailsRuntime.Quit(a.ctx) }
 

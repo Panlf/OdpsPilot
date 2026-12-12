@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import DropSelect from '../components/DropSelect.vue'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
@@ -37,6 +37,33 @@ const MAX_PANELS = 10
 
 const panels = ref<Panel[]>([])
 const activePanelId = ref('')
+// 结果面板条会横向滚动：面板多了以后右侧的 chip 会被裁到容器外，
+// 必须能把当前面板滚进视野，否则它的 × 点在容器外，会落到「清空」按钮上。
+const runsScrollRef = ref<HTMLElement | null>(null)
+
+function scrollChipIntoView(id: string) {
+  void nextTick(() => {
+    const box = runsScrollRef.value
+    if (!box || box.scrollWidth <= box.clientWidth) return
+    const el = box.querySelector<HTMLElement>(`[data-chip="${id}"]`)
+    if (!el) return
+    const pad = 6
+    const left = el.offsetLeft - pad
+    const right = el.offsetLeft + el.offsetWidth + pad
+    if (left < box.scrollLeft) box.scrollTo({ left, behavior: 'smooth' })
+    else if (right > box.scrollLeft + box.clientWidth) box.scrollTo({ left: right - box.clientWidth, behavior: 'smooth' })
+  })
+}
+
+// 溢出的 chip 没法用纵向滚轮滚到（滚动条被隐藏），这里把滚轮映射成横向滚动
+function onRunsWheel(e: WheelEvent) {
+  const box = runsScrollRef.value
+  if (!box || box.scrollWidth <= box.clientWidth) return
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    box.scrollLeft += e.deltaY
+    e.preventDefault()
+  }
+}
 
 // 编号跟着现有面板走：取最大编号 +1，面板全关掉后重新从 #1 开始
 function nextPanelNo(): number {
@@ -81,12 +108,112 @@ const canRun = computed(() => Boolean(activeConn.value) && sql.value.trim().leng
 // 正在提交（RunSQL 还没返回）：只防重复点击，不影响其他面板继续跑
 const submitting = ref(false)
 
+// 编辑区与结果区之间可拖动分隔：只调整页面内部两块的高度，窗口尺寸不变。
+// 拖动期间直接改 DOM 上的 CSS 变量，不走响应式 —— 结果表格可能有几千行，
+// 每次 pointermove 触发组件重渲染会掉帧。
+const SPLIT_KEY = 'odpspilot.querySplitRatio'
+const SPLIT_DEFAULT = 0.42
+const SPLIT_MIN_EDITOR = 120
+// 结果区高度下限：要能放下 面板条 + tab + 工具条 + 底栏 + 一条滚动条 + 一行数据。
+// 之前给 150px，实际只剩 7px 给表格，横向滚动条被压得几乎按不到（表现为拖不动、只能点一下翻页）
+const SPLIT_MIN_RESULT = 205
+const pageRef = ref<HTMLElement | null>(null)
+const splitRatio = ref(SPLIT_DEFAULT)
+
+function applySplit(ratio: number) {
+  pageRef.value?.style.setProperty('--editor-basis', (ratio * 100).toFixed(2) + '%')
+}
+
+function ratioBounds(total: number) {
+  const min = SPLIT_MIN_EDITOR / total
+  const max = 1 - SPLIT_MIN_RESULT / total
+  return { lo: Math.min(min, max), hi: Math.max(min, max) }
+}
+
+function clampRatio(ratio: number): number {
+  const total = pageRef.value?.clientHeight ?? 0
+  if (total <= 0) return ratio
+  const { lo, hi } = ratioBounds(total)
+  return Math.min(Math.max(ratio, lo), hi)
+}
+
+let dragY = 0
+let dragRatio = 0
+let dragCur = SPLIT_DEFAULT
+let dragging = false
+
+function onSplitDown(e: PointerEvent) {
+  if (e.button !== 0) return
+  dragging = true
+  dragY = e.clientY
+  dragRatio = splitRatio.value
+  dragCur = dragRatio
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  document.body.classList.add('row-resizing')
+}
+
+function onSplitMove(e: PointerEvent) {
+  if (!dragging) return
+  const total = pageRef.value?.clientHeight ?? 0
+  if (total <= 0) return
+  const { lo, hi } = ratioBounds(total)
+  dragCur = Math.min(Math.max(dragRatio + (e.clientY - dragY) / total, lo), hi)
+  applySplit(dragCur)
+}
+
+function onSplitUp(e: PointerEvent) {
+  if (!dragging) return
+  dragging = false
+  const el = e.currentTarget as HTMLElement
+  if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId)
+  document.body.classList.remove('row-resizing')
+  splitRatio.value = dragCur
+  try { localStorage.setItem(SPLIT_KEY, dragCur.toFixed(4)) } catch { /* 忽略隐私模式 */ }
+}
+
+function resetSplit() {
+  splitRatio.value = SPLIT_DEFAULT
+  dragCur = SPLIT_DEFAULT
+  applySplit(SPLIT_DEFAULT)
+  // 不做 toast：高度变化本身就是反馈，弹窗会正好盖住刚点的「复制 / 导出」
+  try { localStorage.removeItem(SPLIT_KEY) } catch { /* ignore */ }
+}
+
+function loadSplit() {
+  let v = SPLIT_DEFAULT
+  try {
+    const raw = Number(localStorage.getItem(SPLIT_KEY))
+    if (Number.isFinite(raw) && raw > 0.05 && raw < 0.95) v = raw
+  } catch { /* ignore */ }
+  splitRatio.value = v
+  dragCur = v
+  applySplit(clampRatio(v))
+}
+
+// 窗口变矮时，已保存的比例可能把结果区压没，这里按边界纠正一次
+function onWindowResize() {
+  const v = clampRatio(splitRatio.value)
+  splitRatio.value = v
+  dragCur = v
+  applySplit(v)
+}
+
+function statusText(s?: string) {
+  if (s === 'success') return '成功'
+  if (s === 'failed') return '失败'
+  if (s === 'cancelled') return '已取消'
+  if (s === 'running') return '执行中'
+  return s || '—'
+}
+
 const footStatus = computed(() => {
   const r = run.value
   if (!r) return { cls: '', text: '就绪', detail: 'Ctrl+Enter 或 F5 执行' }
   if (r.status === 'running') return { cls: 'warn', text: `执行中 ${r.progress}%`, detail: r.stage || '运行中' }
   if (r.status === 'failed') return { cls: 'bad', text: '执行失败', detail: fmtDuration(r.durationMs) }
   if (r.status === 'cancelled') return { cls: 'warn', text: '已取消', detail: fmtDuration(r.durationMs) }
+  // DDL / DML 没有结果集时，别写「0 个结果集 · 共 0 行」，容易被读成没查到数据
+  if (!r.resultSets.length) return { cls: 'ok', text: '执行成功', detail: `该语句不返回结果集 · ${fmtDuration(r.durationMs)}` }
   const total = r.resultSets.reduce((s, x) => s + x.rowCount, 0)
   return { cls: 'ok', text: '执行成功', detail: `${r.resultSets.length} 个结果集 · 共 ${total} 行 · ${fmtDuration(r.durationMs)}` }
 })
@@ -152,6 +279,7 @@ async function startRun(text?: string, no?: number) {
   panels.value.push(panel)
   activePanelId.value = id
   exportOpen.value = false
+  scrollChipIntoView(id)
   state.runs[id] = {
     runId: id, connId: conn.id, connName: conn.name, project: conn.project, instanceId: '',
     sql: stmt, status: 'running', progress: 1, stage: '提交作业', message: '', startedAt: '',
@@ -213,6 +341,7 @@ async function loadSet(p: Panel, idx: number) {
 
 // 切面板时按需加载：后台跑完但没被选中的面板，第一次点开才拉结果
 async function activate(id: string) {
+  scrollChipIntoView(id)
   if (activePanelId.value === id) return
   activePanelId.value = id
   exportOpen.value = false
@@ -240,13 +369,21 @@ function showMessageTab() {
 // 关掉单个结果面板：先摘界面再通知后端丢弃，保证点一下就消失。
 // 之前是先 await cancelRun 再 splice，只要那次调用慢一点（正在跑的长作业、
 // 网络卡）按钮就像死了一样，这次把顺序反过来。
+let lastDropAt = 0
 function deletePanel(id: string) {
+  // × 走 pointerdown 按下即删（click 要按下与抬起落在同一元素上，轮询重排版时会丢）。
+  // 代价是「以为没删掉、再点一下」时会连点：第一下删完面板左移，第二下就落到
+  // 相邻 chip 的 × 上，一次误删两个。用一个很短的时间窗把连点吞掉。
+  const now = Date.now()
+  if (now - lastDropAt < 260) return
   const idx = panels.value.findIndex((p) => p.id === id)
   if (idx < 0) return
+  lastDropAt = now
   panels.value.splice(idx, 1)
   delete state.runs[id]
   if (activePanelId.value === id) {
     activePanelId.value = panels.value[Math.min(idx, panels.value.length - 1)]?.id ?? ''
+    if (activePanelId.value) scrollChipIntoView(activePanelId.value)
   }
   if (panels.value.length === 0) exportOpen.value = false
   // 后端丢弃这条执行记录：跑着的会先被取消，否则结果行会一直留在内存里
@@ -434,6 +571,9 @@ onMounted(() => {
   document.addEventListener('click', onDocClick)
   // Ctrl+S 挂在 document 上：焦点在编辑器、在结果表格、在页面任意处都能保存
   document.addEventListener('keydown', onSaveKey)
+  window.addEventListener('resize', onWindowResize)
+  // 等首帧布局完成再算比例，此时容器才有真实高度
+  void nextTick(loadSplit)
   editorRef.value?.focus()
 })
 
@@ -441,13 +581,14 @@ onBeforeUnmount(() => {
   disposed = true
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onSaveKey)
+  window.removeEventListener('resize', onWindowResize)
 })
 
 </script>
 
 <template>
-  <section class="view on query-page">
-    <div class="editor-card">
+  <section ref="pageRef" class="view on query-page">
+    <div class="editor-card" style="flex: 0 0 var(--editor-basis, 42%)">
       <div class="card-bar">
         <div class="tabs-scroll">
           <div
@@ -490,13 +631,27 @@ onBeforeUnmount(() => {
       />
     </div>
 
+    <!-- 上下拖动调整编辑区与结果区高度；双击分隔条或点结果区底部「默认高度」恢复 -->
+    <div
+      class="split-bar"
+      title="拖动调整编辑区与结果区高度（双击恢复默认）"
+      @pointerdown="onSplitDown"
+      @pointermove="onSplitMove"
+      @pointerup="onSplitUp"
+      @pointercancel="onSplitUp"
+      @dblclick="resetSplit"
+    >
+      <span class="grip" />
+    </div>
+
     <div class="result-card">
       <!-- 结果面板条：每次执行保留一格，新查询追加而不是覆盖 -->
       <div v-if="panels.length" class="res-runs">
-        <div class="runs-scroll">
+        <div ref="runsScrollRef" class="runs-scroll" @wheel="onRunsWheel">
           <div
             v-for="p in panels"
             :key="p.id"
+            :data-chip="p.id"
             class="run-chip"
             :class="{ on: p.id === activePanelId }"
             :title="`#${p.no} · ${p.connName} · ${clockOf(p.createdAt)}\n\n${p.sqlText}`"
@@ -505,7 +660,9 @@ onBeforeUnmount(() => {
             <span class="dot" :class="dotCls(p)" />
             <span class="no">#{{ p.no }}</span>
             <span class="tm">{{ clockOf(p.createdAt) }}</span>
-            <span class="x" title="关闭这个结果" @click.stop="deletePanel(p.id)">×</span>
+            <!-- 按下即删：click 要求按下与抬起落在同一元素上，轮询频繁重渲染时
+                 抬起前 chip 若被重新排版，click 就不会派发，表现为「点几下才删得掉」 -->
+            <span class="x" title="关闭这个结果" @pointerdown.stop="deletePanel(p.id)" @click.stop="deletePanel(p.id)">×</span>
           </div>
         </div>
         <span v-if="runningPanels" class="run-count" :title="`当前有 ${runningPanels} 个作业在执行`">
@@ -525,7 +682,7 @@ onBeforeUnmount(() => {
           {{ s.title || `结果集 ${i + 1}` }} <span class="pill">{{ s.rowCount }} 行</span>
         </div>
         <div v-if="run" class="tab" :class="{ on: showMessages }" @click="showMessageTab">
-          消息 <span v-if="run.error" class="pill" style="color: var(--bad)">1</span>
+          {{ sets.length ? '消息' : '执行详情' }} <span v-if="run.error" class="pill" style="color: var(--bad)">1</span>
         </div>
       </div>
 
@@ -538,7 +695,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="showMessages && run">
         <div class="table-wrap" style="padding: 12px; display: flex; flex-direction: column; gap: 8px">
-          <div class="kv"><span>状态</span><span>{{ run.status }}</span></div>
+          <div class="kv"><span>状态</span><span>{{ statusText(run.status) }}</span></div>
           <div class="kv"><span>Instance</span><span>{{ run.instanceId || '—' }}</span></div>
           <div class="kv"><span>耗时</span><span>{{ fmtDuration(run.durationMs) }}</span></div>
           <div class="kv"><span>说明</span><span>{{ run.message || '—' }}</span></div>
@@ -560,9 +717,24 @@ onBeforeUnmount(() => {
 
       <div v-else-if="run && run.status === 'failed'" class="err-box">{{ run.error || '执行失败' }}</div>
 
+      <!-- DDL / DML（TRUNCATE、INSERT、DROP 等）不返回结果集：显示执行成功，而不是「没有返回结果集」 -->
+      <div v-else-if="run && run.status === 'success'" class="empty" style="flex: 1">
+        <div class="big ok">✓</div>
+        <div class="ok-title">执行成功</div>
+        <div class="faint" style="font-size: 11px">
+          该语句不返回结果集（DDL / DML，如 TRUNCATE、INSERT、DROP）{{ run.instanceId ? ` · ${run.instanceId}` : '' }}
+        </div>
+      </div>
+
+      <div v-else-if="run && run.status === 'cancelled'" class="empty" style="flex: 1">
+        <div class="big">⊘</div>
+        <div>执行已取消</div>
+        <div class="faint" style="font-size: 11px">作业未跑完，没有结果集</div>
+      </div>
+
       <div v-else class="empty" style="flex: 1">
         <div class="big">⌘</div>
-        <div>{{ run ? '该语句没有返回结果集' : '运行 SQL 查看结果' }}</div>
+        <div>运行 SQL 查看结果</div>
         <div class="faint" style="font-size: 11px">每次执行单独保留一个结果面板，可自行关闭；支持多结果集、列排序、结果筛选与四种格式导出</div>
       </div>
 
@@ -578,6 +750,11 @@ onBeforeUnmount(() => {
           <Icon name="extern" :size="12" />Logview
         </a>
         <div class="right">
+          <button
+            class="btn ghost sm"
+            title="恢复默认高度（编辑区占 42%），也可以双击中间的分隔条"
+            @click="resetSplit"
+          ><Icon name="refresh" :size="13" />默认高度</button>
           <button class="btn ghost sm" :disabled="!currentSet" @click="copyResult"><Icon name="copy" :size="13" />复制</button>
           <div class="dropdown">
             <button class="btn sm" :disabled="!sets.length" @click.stop="exportOpen = !exportOpen">

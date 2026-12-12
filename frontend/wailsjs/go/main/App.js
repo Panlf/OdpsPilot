@@ -142,6 +142,10 @@ export function ImportTableData(arg1) {
   return window['go']['main']['App']['ImportTableData'](arg1);
 }
 
+export function IsMaximised() {
+  return window['go']['main']['App']['IsMaximised']();
+}
+
 export function ListConnections() {
   return window['go']['main']['App']['ListConnections']();
 }

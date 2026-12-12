@@ -208,6 +208,8 @@ const functions: FunctionInfo[] = [
 
 const runStates = new Map<string, RunState>()
 let seq = 0
+// 预览里的窗口没有真实最大化，用一个开关模拟，方便看标题栏图标切换
+let mockMaximised = false
 
 // 预览用：按 runId 分开存分页数据，多面板切换时各自保持自己的结果集
 // （真实后端按 runId 缓存，mock 若全局共用一个数组，旧面板会读到新查询的数据）
@@ -284,9 +286,11 @@ function makeRun(sql: string, connId: string): RunState {
     cur.progress = 100
     cur.durationMs = 7400
     const isDesc = /^\s*(desc|describe)\b/i.test(sql)
-    const sets = isDesc ? descSets() : plainSets()
+    // DDL / DML 不发结果集，与真实 ODPS 行为一致
+    const noResult = /^\s*(truncate|insert|create|drop|alter|delete|update|msck|grant|revoke|analyze|set)\b/i.test(sql)
+    const sets = noResult ? [] : isDesc ? descSets() : plainSets()
     pageSetsByRun.set(run.runId, sets)
-    cur.autoLimit = isDesc ? 0 : 1000
+    cur.autoLimit = isDesc || noResult ? 0 : 1000
     cur.resultSets = sets.map((s, i) => ({
       index: i, title: s.title, columns: s.columns, rowCount: s.rows.length, truncated: false,
     }))
@@ -570,7 +574,8 @@ const app = {
   GetSettings: async () => settings,
   SaveSettings: async (s: Settings) => { Object.assign(settings, s) },
   Minimise: () => undefined,
-  ToggleMaximise: () => undefined,
+  ToggleMaximise: () => { mockMaximised = !mockMaximised },
+  IsMaximised: async () => mockMaximised,
   CloseApp: () => undefined,
   OpenExternal: async () => undefined,
 

@@ -74,6 +74,8 @@ export function ImportSQLFile(arg1:string):Promise<model.SQLFile>;
 
 export function ImportTableData(arg1:model.ImportRequest):Promise<model.ImportResult>;
 
+export function IsMaximised():Promise<boolean>;
+
 export function ListConnections():Promise<Array<model.Connection>>;
 
 export function ListFavorites():Promise<Array<string>>;
