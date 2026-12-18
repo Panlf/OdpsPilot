@@ -4,7 +4,7 @@
 
 import type {
   Connection, ConnectionInput, FunctionInfo, HistoryEntry, InstanceInfo, InstanceLog,
-  LogLine, PrecheckResult, ResourceInfo, ResultPage, RunState, SQLFile, Settings,
+  LogLine, PrecheckResult, ResourceInfo, ResultPage, RunState, SQLFile, Settings, StageInfo,
   TableDetail, TableInfo,
 } from '../types'
 
@@ -207,7 +207,58 @@ const functions: FunctionInfo[] = [
 ]
 
 const runStates = new Map<string, RunState>()
+const runStages = new Map<string, StageInfo[]>()
 let seq = 0
+
+// 预览用：按执行进度造一份 M → R → J 的阶段快照，供执行链路图展示
+function mockStages(step: number): StageInfo[] {
+  const mk = (short: string, status: string, pct: number, workers: number, running: number, ir: number, or: number): StageInfo => ({
+    id: `${short}_demo_job_0`, short, status, totalWorkers: workers, runningWorkers: running,
+    inputRecords: ir, outputRecords: or, inputBytes: ir * 64, outputBytes: or * 48,
+    inputOps: short.startsWith('M') ? ['TableScan'] : ['StreamLineRead'],
+    outputOps: ['StreamLineWrite'], inputTables: ['demo.dwd_order_detail_di'],
+    startTime: '', endTime: '', durationMs: pct >= 100 ? 3200 : 0, percent: pct,
+  })
+  const done = step >= 4
+  if (done) {
+    return [
+      mk('M1', 'TERMINATED', 100, 8, 0, 1842300, 1842300),
+      mk('M2', 'TERMINATED', 100, 6, 0, 902100, 902100),
+      mk('R2_1', 'TERMINATED', 100, 6, 0, 1842300, 3261),
+      mk('R2_2', 'TERMINATED', 100, 5, 0, 902100, 2140),
+      mk('J3_1', 'TERMINATED', 100, 4, 0, 5401, 3261),
+      mk('J3_2', 'TERMINATED', 100, 3, 0, 3261, 3261),
+    ]
+  }
+  if (step <= 1) {
+    return [
+      mk('M1', 'RUNNING', 46 + step * 22, 8, 6, 1842300, 0),
+      mk('M2', 'RUNNING', 30 + step * 22, 6, 4, 902100, 0),
+      mk('R2_1', 'WAITING', 0, 6, 0, 0, 0),
+      mk('R2_2', 'WAITING', 0, 5, 0, 0, 0),
+      mk('J3_1', 'WAITING', 0, 4, 0, 0, 0),
+      mk('J3_2', 'WAITING', 0, 3, 0, 0, 0),
+    ]
+  }
+  if (step === 2) {
+    return [
+      mk('M1', 'TERMINATED', 100, 8, 0, 1842300, 1842300),
+      mk('M2', 'TERMINATED', 100, 6, 0, 902100, 902100),
+      mk('R2_1', 'RUNNING', 62, 6, 5, 1842300, 0),
+      mk('R2_2', 'RUNNING', 41, 5, 3, 902100, 0),
+      mk('J3_1', 'WAITING', 0, 4, 0, 0, 0),
+      mk('J3_2', 'WAITING', 0, 3, 0, 0, 0),
+    ]
+  }
+  return [
+    mk('M1', 'TERMINATED', 100, 8, 0, 1842300, 1842300),
+    mk('M2', 'TERMINATED', 100, 6, 0, 902100, 902100),
+    mk('R2_1', 'TERMINATED', 100, 6, 0, 1842300, 3261),
+    mk('R2_2', 'TERMINATED', 100, 5, 0, 902100, 2140),
+    mk('J3_1', 'RUNNING', 74, 4, 4, 5401, 0),
+    mk('J3_2', 'WAITING', 0, 3, 0, 0, 0),
+  ]
+}
 // 预览里的窗口没有真实最大化，用一个开关模拟，方便看标题栏图标切换
 let mockMaximised = false
 
@@ -262,12 +313,14 @@ function makeRun(sql: string, connId: string): RunState {
   }
   runStates.set(run.runId, run)
   pageSetsByRun.set(run.runId, [])
+  runStages.set(run.runId, mockStages(0))
   // 模拟异步推进
   let step = 0
   const timer = window.setInterval(() => {
     step += 1
     const cur = runStates.get(run.runId)
     if (!cur) { window.clearInterval(timer); return }
+    runStages.set(run.runId, mockStages(step))
     if (step <= 3) {
       cur.progress = 12 + step * 26
       cur.stage = ['提交作业', 'SQLTask:Queue', 'SQLTask:Running', 'SQLTask:Fetching'][step] ?? 'Running'
@@ -348,8 +401,9 @@ const app = {
     const r = runStates.get(runId)
     if (r && r.status === 'running') { r.status = 'cancelled'; r.error = '用户取消' }
   },
-  DropRun: async (runId: string) => { runStates.delete(runId) },
+  DropRun: async (runId: string) => { runStates.delete(runId); runStages.delete(runId) },
   GetRun: async (runId: string) => runStates.get(runId) ?? makeRun('', 'c1'),
+  GetRunStages: async (runId: string): Promise<StageInfo[]> => runStages.get(runId) ?? [],
   GetResultPage: async (runId: string, setIndex: number, offset: number, limit: number) => page(runId, setIndex, offset, limit),
   GetRunLogs: async (): Promise<LogLine[]> => [
     { time: '03:12:44', level: 'INFO', text: 'Instance 提交成功' },

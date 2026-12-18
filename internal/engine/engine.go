@@ -51,6 +51,13 @@ type RowLimiter interface {
 	SetRowCap(n int)
 }
 
+// StageSource 按实例轻量查询阶段进度（查询页执行链路图定时刷新用）。
+// 只取流程进度与明细，不拉任务结果/摘要/Logview，轮询开销远小于完整日志。
+// 实现是可选的：没有实现的数据源就无法画链路图，界面降级为等待提示。
+type StageSource interface {
+	InstanceStages(ctx context.Context, instanceID string) ([]model.StageInfo, error)
+}
+
 // submitHookKey 是 ctx 上「作业已提交」回调的键。
 type submitHookKey struct{}
 

@@ -72,13 +72,6 @@ func (m *Manager) Start(connID, connName, project string, src DataSource, sql st
 
 	runID := store.NewID("r")
 	ctx, cancel := context.WithCancel(context.Background())
-	// 先把回调取出来固化到这次执行里，避免执行中途 OnSubmitted 被替换后行为不一致
-	onSubmitted := m.OnSubmitted
-	ctx = withSubmitHook(ctx, func(instanceID string) {
-		if onSubmitted != nil {
-			onSubmitted(connID, instanceID)
-		}
-	})
 	run := &Run{
 		state: model.RunState{
 			RunID:      runID,
@@ -95,6 +88,28 @@ func (m *Manager) Start(connID, connName, project string, src DataSource, sql st
 		},
 		cancel: cancel,
 	}
+	// 先把回调取出来固化到这次执行里，避免执行中途 OnSubmitted 被替换后行为不一致。
+	// 拿到 instanceID 时立刻写进运行状态：执行链路图 / Logview 都靠它，不能等 Execute 返回
+	// （成功分支才回填 InstanceID，运行期间界面就会一直停在「提交作业」等待态）。
+	onSubmitted := m.OnSubmitted
+	ctx = withSubmitHook(ctx, func(instanceID string) {
+		if instanceID == "" {
+			return
+		}
+		run.mu.Lock()
+		changed := run.state.InstanceID == ""
+		if changed {
+			run.state.InstanceID = instanceID
+		}
+		snap := run.state
+		run.mu.Unlock()
+		if changed {
+			m.emit("run:update", snap)
+		}
+		if onSubmitted != nil {
+			onSubmitted(connID, instanceID)
+		}
+	})
 
 	m.mu.Lock()
 	m.runs[runID] = run

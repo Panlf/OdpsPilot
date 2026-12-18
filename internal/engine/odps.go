@@ -1136,6 +1136,75 @@ const (
 	maxResultText = 4 << 10
 )
 
+// stagesFromProgress 把 instanceprogress 的阶段转成界面使用的阶段结构。
+func stagesFromProgress(progress []odps.TaskProgressStage) []model.StageInfo {
+	out := make([]model.StageInfo, 0, len(progress))
+	for _, st := range progress {
+		out = append(out, model.StageInfo{
+			ID:             st.ID,
+			Status:         st.Status,
+			TotalWorkers:   atoiSafe(st.TotalWorkers),
+			RunningWorkers: atoiSafe(st.RunningWorkers),
+			InputRecords:   int64(st.InputRecords),
+			OutputRecords:  int64(st.OutRecords),
+			Percent:        st.FinishedPercentage,
+		})
+	}
+	return out
+}
+
+// InstanceStages 轻量查询实例的实时阶段（查询页执行链路图定时刷新用）：
+// 只取 instanceprogress + instancedetail，不拉任务结果、作业摘要和 Logview。
+func (s *odpsSource) InstanceStages(ctx context.Context, instanceID string) ([]model.StageInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ins := s.ins.Instance(instanceID)
+	// 本会话提交的作业在 s.runs 里记了 taskName；拿不到再查一次任务列表兜底
+	s.mu.Lock()
+	taskName := s.runs[instanceID].taskName
+	s.mu.Unlock()
+	if taskName == "" {
+		if err := ins.Load(); err == nil {
+			if tasks, terr := ins.GetTasks(); terr == nil && len(tasks) > 0 {
+				taskName = tasks[0].Name
+			}
+		}
+	}
+
+	var (
+		progress  []odps.TaskProgressStage
+		rawDetail []byte
+		wg        sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		if st, err := fetchWithTimeout(logFetchTimeout, func() ([]odps.TaskProgressStage, error) {
+			return ins.GetTaskProgress(taskName)
+		}); err == nil {
+			progress = st
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if raw, err := fetchWithTimeout(logFetchTimeout, func() ([]byte, error) {
+			return ins.GetTaskDetail(taskName)
+		}); err == nil {
+			rawDetail = raw
+		}
+	}()
+	wg.Wait()
+
+	stages := stagesFromProgress(progress)
+	if len(rawDetail) > 0 {
+		if ds := parseInstanceDetail(taskDetailText(rawDetail), taskName); len(ds) > 0 {
+			stages = mergeStages(stages, ds)
+		}
+	}
+	return stages, nil
+}
+
 // InstanceLog 汇总一个实例的信息。ODPS 的 REST 把内容分散在好几个接口：
 // 任务列表（taskstatus）、任务返回（result）、作业摘要（instancesummary）、
 // 任务明细（instancedetail）、阶段进度（instanceprogress），只取第一个就只剩一行状态。
@@ -1276,17 +1345,7 @@ func (s *odpsSource) InstanceLog(ctx context.Context, instanceID string) (*model
 			lg.Plan = clipText(prettyJSON(js), maxDetailBytes)
 		}
 	}
-	for _, st := range stages {
-		lg.Stages = append(lg.Stages, model.StageInfo{
-			ID:             st.ID,
-			Status:         st.Status,
-			TotalWorkers:   atoiSafe(st.TotalWorkers),
-			RunningWorkers: atoiSafe(st.RunningWorkers),
-			InputRecords:   int64(st.InputRecords),
-			OutputRecords:  int64(st.OutRecords),
-			Percent:        st.FinishedPercentage,
-		})
-	}
+	lg.Stages = stagesFromProgress(stages)
 	if len(rawDetail) > 0 {
 		text := taskDetailText(rawDetail)
 		// instancedetail 里的阶段信息比 instanceprogress 全（带字节数和每个 worker 的明细），

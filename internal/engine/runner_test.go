@@ -205,6 +205,30 @@ func TestManagerOnSubmittedFiresAfterInstance(t *testing.T) {
 	}
 }
 
+// 运行期间就要能读到 instanceId：执行链路图靠它拉阶段进度，否则界面一直停在「提交作业」。
+func TestManagerInstanceIDVisibleWhileRunning(t *testing.T) {
+	m := NewManager(func(string, any) {})
+	src := NewMockSource("c1", "mock")
+	defer src.Close()
+
+	id, err := m.Start("c1", "mock", "proj", src, "SELECT 1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		st, ok := m.Get(id)
+		if ok && st.InstanceID != "" {
+			if st.Status != "running" {
+				t.Fatalf("instanceId 回填太晚，执行已结束: %s", st.Status)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("运行中拿不到 instanceId，执行链路图会一直停在「提交作业」")
+}
+
 // 关掉结果面板要真的释放内存，不能只是从界面摘掉。
 func TestManagerDropRemovesRun(t *testing.T) {
 	m := NewManager(func(string, any) {})

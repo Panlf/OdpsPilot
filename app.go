@@ -496,6 +496,33 @@ func (a *App) GetRun(runID string) (model.RunState, error) {
 	return normalizeRun(st), nil
 }
 
+// GetRunStages 返回运行中作业的实时阶段（查询页执行链路图定时刷新用）。
+// 只拉阶段进度与明细，比完整日志轻；实例还没生成时返回空列表由界面显示等待态。
+func (a *App) GetRunStages(runID string) ([]model.StageInfo, error) {
+	st, ok := a.runs.Get(runID)
+	if !ok {
+		return nil, errors.New("执行记录不存在")
+	}
+	if st.InstanceID == "" {
+		return []model.StageInfo{}, nil
+	}
+	src, err := a.pool.Get(st.ConnID)
+	if err != nil {
+		return nil, err
+	}
+	ss, ok := src.(engine.StageSource)
+	if !ok {
+		return []model.StageInfo{}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := ss.InstanceStages(ctx, st.InstanceID)
+	if err != nil {
+		return nil, err
+	}
+	return nonNil(out), nil
+}
+
 // GetResultPage 分页读取结果。
 func (a *App) GetResultPage(runID string, setIndex, offset, limit int) (model.ResultPage, error) {
 	page, err := a.runs.Page(runID, setIndex, offset, limit)

@@ -4,7 +4,7 @@
 import type {
   Bootstrap, Connection, ConnectionInput, DataDirInfo, FunctionInfo, HistoryEntry, InstanceInfo,
   InstanceLog, LogLine, MetaCacheInfo, PrecheckResult, ResourceInfo, ResultPage, RunState, SQLFile,
-  Settings, TableDetail, TableGrants, TableListResult,
+  Settings, StageInfo, TableDetail, TableGrants, TableListResult,
   ImportOptions, ImportPreview, ImportRequest, ImportResult, ImportConnectionsResult,
 } from '../types'
 
@@ -23,6 +23,7 @@ interface WailsApp {
   CancelRun(runId: string): Promise<void>
   DropRun(runId: string): Promise<void>
   GetRun(runId: string): Promise<RunState>
+  GetRunStages(runId: string): Promise<StageInfo[]>
   GetResultPage(runId: string, setIndex: number, offset: number, limit: number): Promise<ResultPage>
   GetRunLogs(runId: string): Promise<LogLine[]>
   RecentRuns(): Promise<RunState[]>
@@ -112,6 +113,7 @@ export const api = {
   cancelRun: (runId: string) => call('CancelRun', runId) as Promise<void>,
   dropRun: (runId: string) => call('DropRun', runId) as Promise<void>,
   getRun: (runId: string) => call('GetRun', runId) as Promise<RunState>,
+  getRunStages: (runId: string) => list(call('GetRunStages', runId) as Promise<StageInfo[]>),
   getResultPage: (runId: string, setIndex: number, offset: number, limit: number) =>
     call('GetResultPage', runId, setIndex, offset, limit) as Promise<ResultPage>,
   getRunLogs: (runId: string) => list(call('GetRunLogs', runId) as Promise<LogLine[]>),

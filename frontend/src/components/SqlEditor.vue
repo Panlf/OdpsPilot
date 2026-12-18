@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import { highlightSql } from '../lib/highlight'
 import { splitStatements, type SqlStatement } from '../lib/sqlsplit'
@@ -13,6 +13,7 @@ const emit = defineEmits<{
 
 const ta = ref<HTMLTextAreaElement | null>(null)
 const layer = ref<HTMLPreElement | null>(null)
+const bodyEl = ref<HTMLElement | null>(null)
 const gutterInner = ref<HTMLElement | null>(null)
 const railInner = ref<HTMLElement | null>(null)
 const bandInner = ref<HTMLElement | null>(null)
@@ -68,9 +69,31 @@ function measure() {
   if (!Number.isNaN(pt)) padTop.value = pt
 }
 
+// 窗口最大化/还原、拖动分隔条后，输入层与高亮层的滚动位置会被浏览器各自钳制，
+// 不一定都能由 textarea 的 scroll 事件带出来（尤其滚动条显隐切换的临界尺寸）。
+// 容器尺寸一变就重新对齐一次，避免两层文字错开一位。
+let sizeRaf = 0
+let bodyRo: ResizeObserver | null = null
+function syncScrollOnResize() {
+  cancelAnimationFrame(sizeRaf)
+  sizeRaf = requestAnimationFrame(syncScroll)
+}
+
 onMounted(() => {
   measure()
   nextTick(syncScroll)
+  if (typeof ResizeObserver !== 'undefined' && bodyEl.value) {
+    bodyRo = new ResizeObserver(syncScrollOnResize)
+    bodyRo.observe(bodyEl.value)
+  }
+  window.addEventListener('resize', syncScrollOnResize)
+})
+
+onBeforeUnmount(() => {
+  bodyRo?.disconnect()
+  bodyRo = null
+  cancelAnimationFrame(sizeRaf)
+  window.removeEventListener('resize', syncScrollOnResize)
 })
 
 function onChange(e: Event) {
@@ -183,7 +206,7 @@ defineExpose({
         <div v-if="hoverStmt" class="stmt-band" :style="bandStyle"></div>
       </div>
     </div>
-    <div class="editor-body">
+    <div ref="bodyEl" class="editor-body">
       <pre ref="layer" class="code-layer" aria-hidden="true"><code v-html="html"></code></pre>
       <div v-if="!modelValue && placeholder" class="editor-ph">{{ placeholder }}</div>
       <textarea

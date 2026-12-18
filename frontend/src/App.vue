@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted, type Component } from 'vue'
 import SvgSymbols from './components/SvgSymbols.vue'
 import TitleBar from './components/TitleBar.vue'
 import SideNav from './components/SideNav.vue'
@@ -18,6 +18,22 @@ import ResView from './views/ResView.vue'
 import SettingsView from './views/SettingsView.vue'
 import { bootstrap, state, switchPage } from './lib/store'
 import type { PageKey } from './types'
+
+// 页面注册表：配合 <component :is> 做带过渡的切换。
+// 只缓存查询页：它的结果面板 / 编辑器 tab 活在组件内部，销毁重建会丢状态；
+// 其余页面切走即销毁，保持原来「切回来重新拉数据」的行为。
+const views: Record<PageKey, Component> = {
+  query: QueryView,
+  sqllib: SqlLibView,
+  history: HistoryView,
+  running: RunningView,
+  conn: ConnView,
+  tables: TablesView,
+  logs: LogsView,
+  res: ResView,
+  settings: SettingsView,
+}
+const currentView = computed<Component>(() => views[state.page])
 
 onMounted(async () => {
   // 支持 ?page=sqllib 直接进指定页面，便于开发预览与问题复现。
@@ -50,17 +66,16 @@ onMounted(async () => {
     <div class="main">
       <TopBar />
       <div v-if="!state.ready" class="loading" style="flex: 1"><span class="spin" />正在加载工作台…</div>
-      <template v-else>
-        <QueryView v-show="state.page === 'query'" />
-        <SqlLibView v-if="state.page === 'sqllib'" />
-        <HistoryView v-if="state.page === 'history'" />
-        <RunningView v-if="state.page === 'running'" />
-        <ConnView v-if="state.page === 'conn'" />
-        <TablesView v-if="state.page === 'tables'" />
-        <LogsView v-if="state.page === 'logs'" />
-        <ResView v-if="state.page === 'res'" />
-        <SettingsView v-if="state.page === 'settings'" />
-      </template>
+      <div v-else class="view-stage">
+        <!-- 不设 mode="out-in"：out-in 会先移除旧页、新页从透明起步，中间出现
+             空一帧的白屏，观感就是“闪一下硬切”。默认模式让两页交叠淡入淡出，
+             离开的页面由 CSS 绝对定位脱离文档流，不挤压新页，view-stage 高度固定。 -->
+        <Transition name="page">
+          <KeepAlive :include="['QueryView']">
+            <component :is="currentView" :key="state.page" />
+          </KeepAlive>
+        </Transition>
+      </div>
       <StatusBar />
     </div>
   </div>

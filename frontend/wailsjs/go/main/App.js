@@ -118,6 +118,10 @@ export function GetRunLogs(arg1) {
   return window['go']['main']['App']['GetRunLogs'](arg1);
 }
 
+export function GetRunStages(arg1) {
+  return window['go']['main']['App']['GetRunStages'](arg1);
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }

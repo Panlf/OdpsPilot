@@ -62,6 +62,8 @@ export function GetRun(arg1:string):Promise<model.RunState>;
 
 export function GetRunLogs(arg1:string):Promise<Array<model.LogLine>>;
 
+export function GetRunStages(arg1:string):Promise<Array<model.StageInfo>>;
+
 export function GetSettings():Promise<model.Settings>;
 
 export function GetTable(arg1:string,arg2:string,arg3:boolean):Promise<model.TableDetail>;

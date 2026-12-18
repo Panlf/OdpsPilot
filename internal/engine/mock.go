@@ -670,6 +670,18 @@ func (m *mockSource) Logview(ctx context.Context, instanceID string) (string, er
 	return "https://logview.aliyun.com/logview/?h=local&project=mock&instance=" + instanceID, nil
 }
 
+// InstanceStages 本地模拟的阶段进度：给查询页执行链路图一个可看的形状。
+func (m *mockSource) InstanceStages(ctx context.Context, instanceID string) ([]model.StageInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return []model.StageInfo{
+		{ID: "M1_" + instanceID, Short: "M1", Status: "TERMINATED", TotalWorkers: 8, Percent: 100},
+		{ID: "R2_" + instanceID, Short: "R2", Status: "RUNNING", TotalWorkers: 6, RunningWorkers: 6, Percent: 58},
+		{ID: "J3_" + instanceID, Short: "J3", Status: "WAITING", TotalWorkers: 4, Percent: 0},
+	}, nil
+}
+
 // ---------------- 资源 ----------------
 
 func (m *mockSource) Resources(ctx context.Context) ([]model.ResourceInfo, error) {

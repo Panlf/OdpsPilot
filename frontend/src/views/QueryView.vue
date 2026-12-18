@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import DropSelect from '../components/DropSelect.vue'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import ResultTable from '../components/ResultTable.vue'
 import SqlEditor from '../components/SqlEditor.vue'
+import StageChain from '../components/StageChain.vue'
 import { api } from '../lib/api'
 import { activeConn, activeTab, closeTab, newTab, refreshSQLFiles, state, switchPage, updateTabSql } from '../lib/store'
 import { copyText, errText, fmtDuration, toast } from '../lib/util'
-import type { Column, PrecheckResult, RunState } from '../types'
+import type { Column, PrecheckResult, RunState, StageInfo } from '../types'
 
 interface LoadedSet {
   columns: Column[]
@@ -29,6 +30,8 @@ interface Panel {
   showMessages: boolean
   loading: boolean
   loaded: Record<number, LoadedSet>
+  // 运行中的执行阶段快照（执行链路图数据），由 poll 定时刷新
+  stages: StageInfo[]
 }
 
 // 界面同时保留的结果面板上限。后端 Manager 的 maxRuns 是 40，但它会按需裁剪，
@@ -190,12 +193,20 @@ function loadSplit() {
   applySplit(clampRatio(v))
 }
 
-// 窗口变矮时，已保存的比例可能把结果区压没，这里按边界纠正一次
+// 窗口变矮时，已保存的比例可能把结果区压没，这里按边界纠正一次。
+// resize 事件可能比 WebView 完成重排早一帧，那时 clientHeight 还是旧值，
+// 算出来的比例也是错的；放进 rAF，读到的就是稳定后的布局。
+let resizeRaf = 0
 function onWindowResize() {
-  const v = clampRatio(splitRatio.value)
-  splitRatio.value = v
-  dragCur = v
-  applySplit(v)
+  cancelAnimationFrame(resizeRaf)
+  resizeRaf = requestAnimationFrame(() => {
+    const v = clampRatio(splitRatio.value)
+    splitRatio.value = v
+    dragCur = v
+    applySplit(v)
+    // 改完编辑区高度后容器的滚动位置会被钳制，让高亮层重新对齐输入层
+    editorRef.value?.syncScroll()
+  })
 }
 
 function statusText(s?: string) {
@@ -274,7 +285,7 @@ async function startRun(text?: string, no?: number) {
   }
   const panel: Panel = {
     id, no: nextPanelNo(), connName: conn.name, sqlText: stmt, createdAt: Date.now(),
-    activeSet: 0, showMessages: false, loading: false, loaded: {},
+    activeSet: 0, showMessages: false, loading: false, loaded: {}, stages: [],
   }
   panels.value.push(panel)
   activePanelId.value = id
@@ -289,8 +300,27 @@ async function startRun(text?: string, no?: number) {
   void poll(id)
 }
 
+// 运行中的执行阶段查询单独节流、不阻塞主状态轮询；并发请求用 Set 挡住。
+const STAGE_POLL_MS = 2000
+const stagePolling = new Set<string>()
+
+async function refreshStages(id: string) {
+  if (stagePolling.has(id)) return
+  stagePolling.add(id)
+  try {
+    const stages = await api.getRunStages(id)
+    const p = panels.value.find((x) => x.id === id)
+    if (p) p.stages = Array.isArray(stages) ? stages : []
+  } catch {
+    // 阶段接口偶发超时就保留上一份快照，下一轮再试，不打断主状态轮询
+  } finally {
+    stagePolling.delete(id)
+  }
+}
+
 async function poll(id: string) {
   const deadline = Date.now() + 30 * 60 * 1000
+  let lastStageAt = 0
   while (!disposed && Date.now() < deadline) {
     await sleep(600)
     // 面板被用户关掉后就不再轮询，避免把已删除的记录写回来
@@ -301,6 +331,11 @@ async function poll(id: string) {
       // 请求发出后用户可能刚好删掉了这个面板，这里再确认一次，别把记录写回来
       if (!panels.value.some((p) => p.id === id)) return
       state.runs[id] = st
+      // 有 instanceId 后每 2 秒拉一次执行阶段（执行链路图）
+      if (st.status === 'running' && st.instanceId && Date.now() - lastStageAt >= STAGE_POLL_MS - 200) {
+        lastStageAt = Date.now()
+        void refreshStages(id)
+      }
       if (st.status !== 'running') {
         if (activePanelId.value === id && st.resultSets.length > 0) await loadSet(panel, 0)
         return
@@ -577,8 +612,12 @@ onMounted(() => {
   editorRef.value?.focus()
 })
 
+// 从别的页面切回来时窗口可能已经最大化/还原过，容器高度变了，再纠正一次
+onActivated(onWindowResize)
+
 onBeforeUnmount(() => {
   disposed = true
+  cancelAnimationFrame(resizeRaf)
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onSaveKey)
   window.removeEventListener('resize', onWindowResize)
@@ -671,7 +710,9 @@ onBeforeUnmount(() => {
         <button class="btn ghost sm" title="关闭全部结果面板（运行中的作业会被终止）" @click="clearPanels">清空</button>
       </div>
 
-      <div v-if="panels.length" class="res-tabs">
+      <!-- 运行中隐藏这行标签：此时还没有结果集，只剩一个「执行详情」空标签，
+           和下面的「执行阶段」标题重复，还会把链路图往下挤一行 -->
+      <div v-if="panels.length && !activeRunning" class="res-tabs">
         <div
           v-for="(s, i) in sets"
           :key="i"
@@ -686,11 +727,25 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="activeRunning" class="loading">
-        <span class="spin" />
-        <div>{{ run?.stage || '正在执行' }} · {{ run?.progress }}%</div>
-        <div class="prog" style="width: 220px"><i :style="{ width: (run?.progress || 0) + '%' }" /></div>
-        <div class="faint" style="font-size: 11px">{{ run?.instanceId || '提交中…' }}</div>
+      <!-- 运行中：中间是执行阶段链路图（定时刷新），进度条挪到结果区左下角 -->
+      <div v-if="activeRunning" class="run-view">
+        <div class="rv-head">
+          <span class="rv-title"><span class="live-dot" />执行阶段</span>
+          <span class="rv-legend">
+            <span class="lg k-m"><i />Map</span>
+            <span class="lg k-r"><i />Reduce</span>
+            <span class="lg k-j"><i />Join</span>
+          </span>
+          <span class="rv-sync"><span class="spin sm" />每 2 秒刷新</span>
+        </div>
+        <StageChain v-if="activePanel?.stages.length" :stages="activePanel.stages" />
+        <div v-else class="rv-wait">
+          <span class="spin" />
+          <div>{{ run?.instanceId ? '正在读取执行阶段…' : '正在提交作业…' }}</div>
+          <div class="faint" style="font-size: 11px">{{ run?.stage || '提交作业' }} · {{ run?.progress || 0 }}%</div>
+        </div>
+        <!-- 实例 ID 弱化放在右下角：需要复制时 hover 有完整 title，不抢视觉 -->
+        <span v-if="run?.instanceId" class="rv-inst" :title="run.instanceId">{{ run.instanceId }}</span>
       </div>
 
       <template v-else-if="showMessages && run">
@@ -739,8 +794,17 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="res-foot">
-        <span :class="footStatus.cls">● {{ footStatus.text }}</span>
-        <span>{{ footStatus.detail }}</span>
+        <!-- 运行中：进度条固定在左下角（替代原来居中加载块里的进度条） -->
+        <div v-if="activeRunning" class="run-progress" :title="`${run?.stage || '执行中'} · ${run?.progress || 0}%`">
+          <span class="spin sm" />
+          <span class="rp-stage">{{ run?.stage || '执行中' }}</span>
+          <div class="prog rp-bar"><i :style="{ width: Math.max(0, Math.min(100, run?.progress || 0)) + '%' }" /></div>
+          <span class="rp-pct">{{ run?.progress || 0 }}%</span>
+        </div>
+        <template v-else>
+          <span :class="footStatus.cls">● {{ footStatus.text }}</span>
+          <span>{{ footStatus.detail }}</span>
+        </template>
         <span
           v-if="run?.autoLimit"
           class="pill"
